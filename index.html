@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Unterrichts-Apps</title>
+<style>
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;background:#F3F4F0;color:#1d2a24}
+  main{max-width:760px;margin:0 auto;padding:40px 20px}
+  h1{font-size:26px;margin:0 0 6px}
+  p.lead{color:#5d6b64;margin:0 0 28px;line-height:1.5}
+  .apps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+  a.app{display:flex;flex-direction:column;align-items:center;gap:10px;padding:22px 14px;background:#fff;border:1px solid #dfe3dc;border-radius:16px;text-decoration:none;color:inherit}
+  a.app:hover{border-color:#9fb3a6}
+  a.app img{width:84px;height:84px;border-radius:20px}
+  a.app b{font-size:16px}
+  a.app span{font-size:13px;color:#5d6b64;text-align:center}
+  details{margin-top:30px;background:#fff;border:1px solid #dfe3dc;border-radius:12px;padding:14px 18px}
+  summary{font-weight:600;cursor:pointer}
+  li{margin:6px 0;line-height:1.45}
+</style>
+</head>
+<body>
+<main>
+  <h1>Unterrichts-Apps</h1>
+  <p class="lead">Jede App einmal öffnen und dann als App auf Mac oder iPad hinzufügen. Danach starten sie aus dem Dock oder vom Home-Bildschirm und funktionieren auch ohne Internet.</p>
+  <div class="apps">
+    <a class="app" href="sitzplan/"><img src="sitzplan/icons/icon-192.png" alt=""><b>Sitzplan</b><span>Sitzordnungen, Gruppentische, Namen per Ziehen</span></a>
+    <a class="app" href="classroomscreen/"><img src="classroomscreen/icons/icon-192.png" alt=""><b>Classroomscreen</b><span>Timer, Namen ziehen, Gruppen, Lärmampel</span></a>
+    <a class="app" href="raumfinder/"><img src="raumfinder/icons/icon-192.png" alt=""><b>Raumfinder</b><span>Gebäudeplan mit Raumsuche</span></a>
+  </div>
+  <details open>
+    <summary>So wird es eine App</summary>
+    <ul>
+      <li><b>iPad:</b> App in Safari öffnen, auf das Teilen-Symbol tippen, „Zum Home-Bildschirm“ wählen.</li>
+      <li><b>Mac:</b> App in Safari öffnen, im Menü „Ablage“ auf „Zum Dock hinzufügen …“ klicken.</li>
+      <li>Daten bleiben auf dem jeweiligen Gerät. Zum Übertragen zwischen Mac und iPad gibt es in Sitzplan und Raumfinder „Exportieren“ und „Importieren“.</li>
+    </ul>
+  </details>
+</main>
+</body>
+</html>

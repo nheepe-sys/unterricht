@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Classroomscreen</title>
+<meta name="theme-color" content="#FFFFFF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Classroom">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+  window.addEventListener('DOMContentLoaded', function(){
+    if(window.pdfjsLib){
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+  });
+</script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Work+Sans:wght@400;500;600&display=swap');
+
+  :root{
+    --bg: #F5F6F1;
+    --buehne: #FAFBF7;
+    --karte: #FFFFFF;
+    --karte-rand: #E1E4DA;
+    --kopf: #EFF4EC;
+    --text: #24312B;
+    --text-sekundaer: #6C7A72;
+    --gruen: #46B36B;
+    --gruen-dunkel: #379258;
+    --gruen-hell: #E5F5EA;
+    --koralle: #D9695D;
+    --ocker: #E8A93F;
+    --ampel-gehaeuse: #26332C;
+  }
+
+  *{ box-sizing: border-box; }
+  html, body{ margin:0; padding:0; height:100%; -webkit-text-size-adjust:100%; background: var(--bg); color: var(--text); font-family: 'Work Sans', sans-serif; overflow: hidden; }
+
+  /* ---------- Bühne / Präsentationsfläche ---------- */
+  #presentationArea{ position: fixed; inset: 0; z-index: 1; background: var(--buehne); overflow:hidden; }
+  .praesentation-platzhalter{
+    position:absolute; inset:0; z-index:2;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px;
+    color: var(--text-sekundaer); text-align:center;
+  }
+  .praesentation-platzhalter .titel{ font-family:'Fraunces', serif; font-size:1.6rem; color: var(--text); font-weight:500; }
+
+  #folienBuehne{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; transition: transform 0.15s ease; }
+  .folien-wrap{ display:none; align-items:center; justify-content:center; max-width:92vw; max-height:88vh; }
+  #pdfWrap{ display:none; }
+  #pdfCanvas{ max-width:90vw; max-height:85vh; box-shadow:0 10px 40px rgba(0,0,0,0.14); background:#fff; }
+  #pptxWrap{ display:none; max-height:85vh; overflow:auto; background:#fff; box-shadow:0 10px 40px rgba(0,0,0,0.14); }
+  #linkWrap{ display:none; width:88vw; height:85vh; }
+  #linkWrap iframe{ width:100%; height:100%; border:none; box-shadow:0 10px 40px rgba(0,0,0,0.14); background:#fff; }
+  #weisseFolie{ position:absolute; inset:0; background:#FFFFFF; z-index:5; display:none; }
+
+  .folien-leiste{
+    position:fixed; bottom:22px; left:50%; transform:translateX(-50%); z-index:850;
+    display:none; align-items:center; gap:10px;
+    background:#FFFFFF; border:1px solid var(--karte-rand); border-radius:12px;
+    padding:8px 14px; box-shadow:0 10px 30px rgba(0,0,0,0.12);
+  }
+  .folien-leiste button{ background: var(--gruen); color:#fff; border:none; border-radius:7px; min-width:34px; height:34px; font-size:1rem; cursor:pointer; padding:0 10px; }
+  .folien-leiste button:hover{ background: var(--gruen-dunkel); }
+  .folien-leiste span{ font-size:0.88rem; color:var(--text); min-width:56px; text-align:center; }
+  .trenner-vertikal{ width:1px; height:22px; background:var(--karte-rand); }
+
+  /* ---------- feste Elemente oben rechts ---------- */
+  #datumBadge{
+    position:fixed; top:14px; right:66px; z-index:950;
+    background:#FFFFFF; border:1px solid var(--karte-rand); border-radius:7px;
+    padding:7px 13px; font-size:0.8rem; color:var(--text-sekundaer);
+    box-shadow:0 2px 8px rgba(0,0,0,0.05); white-space:nowrap;
+  }
+  #toolbarToggle{
+    position: fixed; top: 14px; right: 20px; z-index: 950;
+    background: #FFFFFF; border:1px solid var(--karte-rand); color: var(--text-sekundaer);
+    border-radius: 7px; width:34px; height:34px; cursor:pointer; font-size:1rem;
+    box-shadow:0 2px 8px rgba(0,0,0,0.05);
+  }
+
+  /* ---------- Toolbar ---------- */
+  #toolbar{
+    position: fixed; top:0; left:0; right:0; z-index: 900; padding-top: max(10px, env(safe-area-inset-top)) !important;
+    display:flex; align-items:center; gap:6px;
+    padding: 10px 230px 10px 20px;
+    background: #FFFFFF;
+    border-bottom: 1px solid var(--karte-rand);
+    box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+    flex-wrap: wrap;
+    transition: transform 0.25s ease;
+  }
+  #toolbar.eingeklappt{ transform: translateY(-100%); }
+  .brand{ font-family:'Fraunces', serif; font-weight:600; font-size:1.05rem; color: var(--gruen-dunkel); margin-right: 14px; }
+  #toolbar button.werkzeug{
+    background:transparent; border:1px solid var(--karte-rand); color: var(--text-sekundaer);
+    font-family:'Work Sans', sans-serif; font-size:0.9rem; padding:8px 15px; border-radius:7px; cursor:pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+  }
+  #toolbar button.werkzeug:hover{ color: var(--text); border-color: var(--gruen); }
+  #toolbar button.werkzeug.offen{ background: var(--gruen); color: #fff; border-color: var(--gruen); font-weight:600; }
+
+  /* ---------- Fenster ---------- */
+  .fenster{
+    position: fixed; display:none; flex-direction:column;
+    background: var(--karte); border:1px solid var(--karte-rand); border-radius:14px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.14);
+    z-index: 100; min-width: 300px; max-width: 92vw; max-height: 82vh;
+  }
+  .fenster.offen{ display:flex; }
+  .fenster-kopf{
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 10px 16px; background: var(--kopf); border-radius:14px 14px 0 0;
+    cursor: move; user-select:none; -webkit-user-select:none; touch-action:none;
+  }
+  .fenster-titel{ font-family:'Fraunces', serif; font-weight:600; font-size:1.05rem; color: var(--text); }
+  .fenster-schliessen{ background:none; border:none; color: var(--text-sekundaer); font-size:1.3rem; cursor:pointer; line-height:1; padding:2px 6px; }
+  .fenster-schliessen:hover{ color: var(--koralle); }
+  .fenster-body{ padding: 22px; overflow:auto; }
+
+  /* ---------- gemeinsame Steuerelemente ---------- */
+  .btn-main{ padding:10px 22px; border-radius:9px; border:none; font-size:0.98rem; font-weight:600; cursor:pointer; font-family:'Work Sans', sans-serif; }
+  .btn-primary{ background: var(--gruen); color: #fff; }
+  .btn-primary:hover{ background: var(--gruen-dunkel); }
+  .btn-secondary{ background: transparent; border:1px solid var(--karte-rand); color: var(--text); }
+  input[type=text], input[type=number], input[type=url], textarea, select{
+    background: #FFFFFF; border:1px solid var(--karte-rand); color: var(--text);
+    border-radius:7px; padding:9px 11px; font-family:'Work Sans', sans-serif; font-size:0.95rem;
+  }
+  ::placeholder{ color: rgba(36,49,43,0.35); }
+
+  /* ---------- Timer / Stoppuhr ---------- */
+  .zeit-anzeige{ font-family:'Fraunces', serif; font-weight:600; font-size: 4.2rem; line-height:1; text-align:center; font-variant-numeric: tabular-nums; margin-bottom: 18px; color:var(--text); }
+  .zeit-anzeige.warn{ color: var(--ocker); }
+  .zeit-anzeige.done{ color: var(--koralle); }
+  .presets{ display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-bottom:16px; }
+  .presets button{ background: var(--gruen-hell); border:1px solid var(--karte-rand); color: var(--text); padding:7px 14px; border-radius:7px; font-size:0.88rem; cursor:pointer; }
+  .presets button:hover{ background: var(--gruen); color:#fff; border-color: var(--gruen); }
+  .timer-custom{ display:flex; align-items:center; gap:8px; justify-content:center; margin-bottom:16px; }
+  .timer-custom input{ width:64px; text-align:center; }
+  .steuerung{ display:flex; gap:12px; justify-content:center; }
+
+  /* ---------- Aufrufer ---------- */
+  .aufrufer-wrap{ display:flex; flex-direction:column; align-items:center; gap:18px; min-width:320px; }
+  .name-card{ font-family:'Fraunces', serif; font-weight:600; font-size: 2.6rem; background: var(--gruen-hell); border:1px solid var(--karte-rand); border-radius:14px; padding:24px 44px; text-align:center; color:var(--text); }
+  .aufrufer-optionen{ display:flex; align-items:center; gap:16px; color:var(--text-sekundaer); font-size:0.9rem; }
+  .aufrufer-optionen label{ display:flex; align-items:center; gap:7px; cursor:pointer; }
+
+  /* ---------- Gruppen ---------- */
+  .gruppen-setup{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:18px; }
+  .gruppen-setup input{ width:56px; text-align:center; }
+  .gruppen-ergebnis{ display:flex; gap:14px; flex-wrap:wrap; }
+  .gruppe-box{ background: var(--gruen-hell); border:1px solid var(--karte-rand); border-radius:10px; padding:14px 18px; min-width:150px; }
+  .gruppe-box h3{ font-family:'Fraunces', serif; color: var(--gruen-dunkel); margin:0 0 8px 0; font-size:1rem; }
+  .gruppe-box ul{ margin:0; padding-left:16px; line-height:1.7; color:var(--text); }
+
+  /* ---------- Ampel ---------- */
+  .ampel-wrap{ display:flex; flex-direction:column; align-items:center; gap:20px; }
+  .ampel{ display:flex; flex-direction:column; gap:14px; background: var(--ampel-gehaeuse); border-radius:20px; padding:20px; }
+  .licht{ width:70px; height:70px; border-radius:50%; cursor:pointer; opacity:0.28; transition: opacity 0.2s, transform 0.15s; border:none; }
+  .licht:hover{ transform: scale(1.04); }
+  .licht.rot{ background: var(--koralle); } .licht.gelb{ background: var(--ocker); } .licht.gruen{ background: var(--gruen); }
+  .licht.aktiv{ opacity:1; box-shadow: 0 0 40px currentColor; }
+  .ampel-label{ font-family:'Fraunces', serif; font-size:1.2rem; font-weight:500; }
+
+  /* ---------- Sozialform ---------- */
+  .sozialform-wrap{ display:flex; flex-direction:column; align-items:center; gap:20px; }
+  .sozialform-optionen{ display:flex; gap:14px; }
+  .sozialform-btn{
+    display:flex; flex-direction:column; align-items:center; gap:8px;
+    background: var(--gruen-hell); border:1px solid var(--karte-rand); border-radius:12px;
+    padding:16px 18px; cursor:pointer; color: var(--text-sekundaer); min-width:100px;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .sozialform-btn svg{ fill:none; stroke: currentColor; }
+  .sozialform-btn svg circle{ fill: currentColor; stroke:none; }
+  .sozialform-btn span{ font-size:0.85rem; font-weight:500; }
+  .sozialform-btn:hover{ border-color: var(--gruen); color: var(--gruen-dunkel); }
+  .sozialform-btn.aktiv{ background: var(--gruen); border-color: var(--gruen); color: #fff; }
+
+  /* ---------- Agenda ---------- */
+  .agenda-add{ display:flex; gap:8px; margin-bottom:16px; }
+  .agenda-add input{ flex:1; min-width:220px; }
+  .agenda-liste{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; max-width: 420px; }
+  .agenda-item{ display:flex; align-items:center; gap:12px; background: var(--gruen-hell); border:1px solid var(--karte-rand); border-radius:9px; padding:11px 14px; }
+  .agenda-item.erledigt{ opacity:0.5; text-decoration:line-through; }
+  .agenda-check{ width:20px; height:20px; border-radius:50%; border:2px solid var(--text-sekundaer); background:transparent; cursor:pointer; flex-shrink:0; }
+  .agenda-check.done{ background: var(--gruen); border-color: var(--gruen); }
+  .agenda-item span{ flex:1; color:var(--text); }
+  .agenda-remove{ background:none; border:none; color: var(--text-sekundaer); cursor:pointer; font-size:1.1rem; padding:2px 6px; }
+  .agenda-remove:hover{ color: var(--koralle); }
+
+  /* ---------- Klasse ---------- */
+  #win-klasse textarea{ width: 320px; min-height:220px; line-height:1.7; resize: vertical; }
+  .klasse-auswahl-zeile{ display:flex; gap:8px; align-items:center; }
+  .klasse-auswahl-zeile select{ flex:1; }
+  .anzahl-hinweis{ margin-top:8px; color: var(--text-sekundaer); font-size:0.88rem; }
+
+  /* ---------- Präsentation laden ---------- */
+  .praesentation-form{ display:flex; flex-direction:column; gap:16px; width: 360px; }
+  .praesentation-form label{ font-size:0.88rem; color: var(--text-sekundaer); display:block; margin-bottom:6px; }
+  .praesentation-form input[type=url]{ width:100%; }
+  .praesentation-hinweis{ font-size:0.82rem; color: var(--text-sekundaer); line-height:1.5; margin-top:8px; }
+  .trenner{ border-top:1px solid var(--karte-rand); margin: 2px 0; }
+</style>
+</head>
+<body>
+
+<div id="presentationArea">
+  <div class="praesentation-platzhalter" id="praesentationPlatzhalter">
+    <div class="titel">Keine Präsentation geladen</div>
+    <button class="btn-main btn-primary" onclick="oeffnenUndFokus('praesentation')">Präsentation laden</button>
+  </div>
+  <div id="folienBuehne">
+    <div id="pdfWrap" class="folien-wrap"><canvas id="pdfCanvas"></canvas></div>
+    <div id="pptxWrap" class="folien-wrap"></div>
+    <div id="linkWrap" class="folien-wrap"></div>
+  </div>
+  <div id="weisseFolie"></div>
+</div>
+
+<div class="folien-leiste" id="folienLeiste">
+  <button onclick="zoomAendern(-0.15)" title="Verkleinern">−</button>
+  <button onclick="zoomReset()" id="zoomAnzeige" title="Zoom zurücksetzen">100%</button>
+  <button onclick="zoomAendern(0.15)" title="Vergrößern">+</button>
+  <span class="trenner-vertikal"></span>
+  <button onclick="folieZurueck()" title="Vorherige Folie">◀</button>
+  <span id="folienZaehler">– / –</span>
+  <button onclick="folieVor()" title="Nächste Folie">▶</button>
+</div>
+
+<div id="datumBadge"></div>
+<button id="toolbarToggle" onclick="toolbarUmschalten()" title="Werkzeugleiste ein-/ausblenden">≡</button>
+
+<div id="toolbar">
+  <span class="brand">Classroomscreen</span>
+  <button class="werkzeug" data-win="praesentation" onclick="fensterUmschalten('praesentation')">Präsentation</button>
+  <button class="werkzeug" id="weisseFolieBtn" onclick="weisseFolieUmschalten()">Weiße Folie</button>
+  <button class="werkzeug" id="vollbildBtn" onclick="vollbildUmschalten()">Vollbild</button>
+  <button class="werkzeug" data-win="timer" onclick="fensterUmschalten('timer')">Timer</button>
+  <button class="werkzeug" data-win="stoppuhr" onclick="fensterUmschalten('stoppuhr')">Stoppuhr</button>
+  <button class="werkzeug" data-win="aufrufer" onclick="fensterUmschalten('aufrufer')">Namen ziehen</button>
+  <button class="werkzeug" data-win="gruppen" onclick="fensterUmschalten('gruppen')">Gruppen</button>
+  <button class="werkzeug" data-win="ampel" onclick="fensterUmschalten('ampel')">Lärmampel</button>
+  <button class="werkzeug" data-win="sozialform" onclick="fensterUmschalten('sozialform')">Sozialform</button>
+  <button class="werkzeug" data-win="agenda" onclick="fensterUmschalten('agenda')">Agenda</button>
+  <button class="werkzeug" data-win="klasse" onclick="fensterUmschalten('klasse')">Klasse</button>
+</div>
+
+<!-- ================= FENSTER ================= -->
+
+<div class="fenster" id="win-praesentation" style="top:110px; left:420px;">
+  <div class="fenster-kopf"><span class="fenster-titel">Präsentation</span><button class="fenster-schliessen" onclick="fensterSchliessen('praesentation')">×</button></div>
+  <div class="fenster-body">
+    <div class="praesentation-form">
+      <div>
+        <label>Datei hochladen (PDF oder PPTX)</label>
+        <input type="file" id="praesentationDatei" accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation">
+        <div class="praesentation-hinweis">PDF läuft zuverlässig offline. PPTX wird direkt im Browser dargestellt – bei den meisten Folien klappt das gut, aber nicht jede Animation/Formatierung wird exakt übernommen. Falls eine PPTX nicht sauber angezeigt wird: in PowerPoint als PDF exportieren.</div>
+      </div>
+      <div class="trenner"></div>
+      <div>
+        <label>Oder Online-Link einbetten (Google Slides „Einbetten"-Link, PowerPoint-Online-Freigabelink o. ä.)</label>
+        <input type="url" id="praesentationLink" placeholder="https://...">
+        <div style="margin-top:8px;"><button class="btn-main btn-primary" onclick="praesentationLinkLaden()">Übernehmen</button></div>
+      </div>
+      <div class="trenner"></div>
+      <button class="btn-main btn-secondary" onclick="praesentationEntfernen()">Präsentation entfernen</button>
+    </div>
+  </div>
+</div>
+
+<div class="fenster" id="win-timer" style="top:90px; left:40px;">
+  <div class="fenster-kopf"><span class="fenster-titel">Timer</span><button class="fenster-schliessen" onclick="fensterSchliessen('timer')">×</button></div>
+  <div class="fenster-body">
+    <div class="zeit-anzeige" id="timerDisplay">05:00</div>
+    <div class="presets">
+      <button onclick="setTimer(1)">1 min</button><button onclick="setTimer(3)">3 min</button><button onclick="setTimer(5)">5 min</button>
+      <button onclick="setTimer(10)">10 min</button><button onclick="setTimer(15)">15 min</button><button onclick="setTimer(20)">20 min</button>
+    </div>
+    <div class="timer-custom">
+      <input type="number" id="customMin" min="0" max="120" placeholder="Min">
+      <button class="btn-secondary btn-main" style="padding:8px 14px;" onclick="setCustomTimer()">Setzen</button>
+    </div>
+    <div class="steuerung">
+      <button class="btn-main btn-primary" id="startPauseBtn" onclick="toggleTimer()">Start</button>
+      <button class="btn-main btn-secondary" onclick="resetTimer()">Zurücksetzen</button>
+    </div>
+  </div>
+</div>
+
+<div class="fenster" id="win-stoppuhr" style="top:90px; left:400px;">
+  <div class="fenster-kopf"><span class="fenster-titel">Stoppuhr</span><button class="fenster-schliessen" onclick="fensterSchliessen('stoppuhr')">×</button></div>
+  <div class="fenster-body">
+    <div class="zeit-anzeige" id="stoppuhrDisplay">00:00</div>
+    <div class="steuerung">
+      <button class="btn-main btn-primary" id="stoppuhrBtn" onclick="stoppuhrToggle()">Start</button>
+      <button class="btn-main btn-secondary" onclick="stoppuhrReset()">Zurücksetzen</button>
+    </div>
+  </div>
+</div>
+
+<div class="fenster" id="win-aufrufer" style="top:90px; left:740px;">
+  <div class="fenster-kopf"><span class="fenster-titel">Namen ziehen</span><button class="fenster-schliessen" onclick="fensterSchliessen('aufrufer')">×</button></div>
+  <div class="fenster-body">
+    <div class="aufrufer-wrap">
+      <div class="name-card" id="nameCard">Bereit</div>
+      <div class="aufrufer-optionen">
+        <label><input type="checkbox" id="ohneZuruecklegen"> Ohne Zurücklegen</label>
+        <span id="poolStatus"></span>
+      </div>
+      <div class="steuerung">
+        <button class="btn-main btn-primary" onclick="nameZiehen()">Ziehen</button>
+        <button class="btn-main btn-secondary" onclick="poolZuruecksetzen()">Pool zurücksetzen</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="fenster" id="win-gruppen" style="top:380px; left:40px;">
+  <div class="fenster-kopf"><span class="fenster-titel">Gruppeneinteilung</span><button class="fenster-schliessen" onclick="fensterSchliessen('gruppen')">×</button></div>
+  <div class="fenster-body">
+    <div class="gruppen-setup">
+      <select id="gruppenModus">
+        <option value="anzahlGruppen">Anzahl Gruppen</option>
+        <option value="groesseGruppen">Personen pro Gruppe</option>
+      </select>
+      <input type="number" id="gruppenZahl" min="1" value="4">
+      <button class="btn-main btn-primary" onclick="gruppenBilden()">Bilden</button>
+    </div>
+    <div class="gruppen-ergebnis" id="gruppenErgebnis"></div>
+  </div>
+</div>
+
+<div class="fenster" id="win-ampel" style="top:380px; left:400px;">
+  <div class="fenster-kopf"><span class="fenster-titel">Lärmampel</span><button class="fenster-schliessen" onclick="fensterSchliessen('ampel')">×</button></div>
+  <div class="fenster-body">
+    <div class="ampel-wrap">
+      <div class="ampel">
+        <button class="licht rot" id="lichtRot" onclick="ampelSetzen('rot')" style="color:var(--koralle)"></button>
+        <button class="licht gelb" id="lichtGelb" onclick="ampelSetzen('gelb')" style="color:var(--ocker)"></button>
+        <button class="licht gruen" id="lichtGruen" onclick="ampelSetzen('gruen')" style="color:var(--gruen)"></button>
+      </div>
+      <div class="ampel-label" id="ampelLabel">Ruhe bitte</div>
+    </div>
+  </div>
+</div>
+
+<div class="fenster" id="win-sozialform" style="top:150px; left:900px;">
+  <div class="fenster-kopf"><span class="fenster-titel">Sozialform</span><button class="fenster-schliessen" onclick="fensterSchliessen('sozialform')">×</button></div>
+  <div class="fenster-body">
+    <div class="sozialform-wrap">
+      <div class="sozialform-optionen">
+        <button class="sozialform-btn" id="sfEinzel" onclick="sozialformSetzen('einzel')">
+          <svg viewBox="0 0 48 48" width="40" height="40"><circle cx="24" cy="14" r="7"/><path d="M10 40c0-9 6-15 14-15s14 6 14 15" fill="none" stroke-width="4" stroke-linecap="round"/></svg>
+          <span>Einzelarbeit</span>
+        </button>
+        <button class="sozialform-btn" id="sfPartner" onclick="sozialformSetzen('partner')">
+          <svg viewBox="0 0 64 48" width="48" height="40"><circle cx="20" cy="14" r="6.5"/><circle cx="44" cy="14" r="6.5"/><path d="M8 40c0-8 5.5-13.5 12-13.5s12 5.5 12 13.5M32 40c0-8 5.5-13.5 12-13.5s12 5.5 12 13.5" fill="none" stroke-width="4" stroke-linecap="round"/></svg>
+          <span>Partnerarbeit</span>
+        </button>
+        <button class="sozialform-btn" id="sfGruppe" onclick="sozialformSetzen('gruppe')">
+          <svg viewBox="0 0 72 48" width="52" height="40"><circle cx="16" cy="13" r="6"/><circle cx="36" cy="9" r="6"/><circle cx="56" cy="13" r="6"/><path d="M6 40c0-7 4.5-12 10-12s10 5 10 12M26 40c0-8 4.5-13.5 10-13.5s10 5.5 10 13.5M46 40c0-7 4.5-12 10-12s10 5 10 12" fill="none" stroke-width="4" stroke-linecap="round"/></svg>
+          <span>Gruppenarbeit</span>
+        </button>
+      </div>
+      <div class="ampel-label" id="sozialformLabel">Wähle eine Sozialform</div>
+    </div>
+  </div>
+</div>
+
+<div class="fenster" id="win-agenda" style="top:380px; left:740px;">
+  <div class="fenster-kopf"><span class="fenster-titel">Agenda</span><button class="fenster-schliessen" onclick="fensterSchliessen('agenda')">×</button></div>
+  <div class="fenster-body">
+    <div class="agenda-add">
+      <input type="text" id="agendaInput" placeholder="Neuer Punkt, z. B. Einstieg (5 Min)">
+      <button class="btn-main btn-primary" onclick="agendaHinzufuegen()">+</button>
+    </div>
+    <ul class="agenda-liste" id="agendaListe"></ul>
+  </div>
+</div>
+
+<div class="fenster" id="win-klasse" style="top:150px; left:520px;">
+  <div class="fenster-kopf"><span class="fenster-titel">Klasse verwalten</span><button class="fenster-schliessen" onclick="fensterSchliessen('klasse')">×</button></div>
+  <div class="fenster-body">
+    <div class="klasse-auswahl-zeile">
+      <select id="klasseAuswahl" onchange="klasseWechseln()"></select>
+      <button class="btn-main btn-secondary" style="padding:8px 14px;" onclick="klasseHinzufuegen()">+ Neu</button>
+      <button class="btn-main btn-secondary" style="padding:8px 14px;" onclick="klasseLoeschen()">Löschen</button>
+    </div>
+    <label style="font-size:0.85rem; color:var(--text-sekundaer); display:block; margin:14px 0 8px;">Ein Name pro Zeile. Wird von „Namen ziehen" und „Gruppen" genutzt.</label>
+    <textarea id="klasseTextarea" placeholder="Anna
+Ben
+Clara
+..."></textarea>
+    <div class="anzahl-hinweis" id="anzahlHinweis">0 Namen eingetragen</div>
+  </div>
+</div>
+
+<script>
+  // ================= Datum =================
+  (function(){
+    const heute = new Date();
+    const formatiert = heute.toLocaleDateString('de-DE', {day:'numeric', month:'long', year:'numeric'});
+    document.getElementById('datumBadge').textContent = formatiert;
+  })();
+
+  // ================= Fenster-Verwaltung (öffnen/schließen/ziehen) =================
+  let zCounter = 100;
+  const offeneFenster = new Set();
+
+  function fensterUmschalten(id){
+    const el = document.getElementById('win-' + id);
+    const btn = document.querySelector('button.werkzeug[data-win="' + id + '"]');
+    if(offeneFenster.has(id)){
+      el.classList.remove('offen'); offeneFenster.delete(id); if(btn) btn.classList.remove('offen');
+    } else {
+      el.classList.add('offen'); offeneFenster.add(id); if(btn) btn.classList.add('offen');
+      zCounter++; el.style.zIndex = zCounter;
+      if(id === 'klasse') updateAnzahlHinweis();
+    }
+  }
+  function oeffnenUndFokus(id){
+    if(!offeneFenster.has(id)) fensterUmschalten(id);
+    else { zCounter++; document.getElementById('win-' + id).style.zIndex = zCounter; }
+  }
+  function fensterSchliessen(id){
+    document.getElementById('win-' + id).classList.remove('offen');
+    offeneFenster.delete(id);
+    const btn = document.querySelector('button.werkzeug[data-win="' + id + '"]');
+    if(btn) btn.classList.remove('offen');
+  }
+  function macheZiehbar(fenster){
+    const kopf = fenster.querySelector('.fenster-kopf');
+    let dx = 0, dy = 0, ziehend = false;
+    kopf.addEventListener('pointerdown', (e) => {
+      if(e.target.closest('.fenster-schliessen')) return;
+      ziehend = true;
+      try{ kopf.setPointerCapture(e.pointerId); }catch(_){}
+      const rect = fenster.getBoundingClientRect();
+      dx = e.clientX - rect.left; dy = e.clientY - rect.top;
+      zCounter++; fenster.style.zIndex = zCounter;
+      e.preventDefault();
+    });
+    document.addEventListener('pointermove', (e) => {
+      if(!ziehend) return;
+      let neuLeft = e.clientX - dx; let neuTop = e.clientY - dy;
+      neuLeft = Math.max(0, Math.min(window.innerWidth - 80, neuLeft));
+      neuTop = Math.max(0, Math.min(window.innerHeight - 40, neuTop));
+      fenster.style.left = neuLeft + 'px'; fenster.style.top = neuTop + 'px';
+    });
+    document.addEventListener('pointerup', () => { ziehend = false; });
+    document.addEventListener('pointercancel', () => { ziehend = false; });
+    fenster.addEventListener('pointerdown', () => { zCounter++; fenster.style.zIndex = zCounter; });
+  }
+  document.querySelectorAll('.fenster').forEach(macheZiehbar);
+
+  function toolbarUmschalten(){ document.getElementById('toolbar').classList.toggle('eingeklappt'); }
+
+  function vollbildElement(){ return document.fullscreenElement || document.webkitFullscreenElement; }
+  function vollbildUmschalten(){
+    const d = document.documentElement;
+    if(!vollbildElement()){
+      if(d.requestFullscreen) d.requestFullscreen().catch(() => {});
+      else if(d.webkitRequestFullscreen) d.webkitRequestFullscreen();
+    } else {
+      if(document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      else if(document.webkitExitFullscreen) document.webkitExitFullscreen();
+    }
+  }
+  ['fullscreenchange','webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => {
+    document.getElementById('vollbildBtn').classList.toggle('offen', !!vollbildElement());
+  }));
+  // Als App auf dem iPad gestartet läuft der Bildschirm ohnehin ohne Browserleiste
+  if(!document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen){
+    document.getElementById('vollbildBtn').style.display = 'none';
+  }
+
+  // ================= Tastaturkürzel =================
+  document.addEventListener('keydown', (e) => {
+    const zielTag = (e.target.tagName || '').toLowerCase();
+    if(zielTag === 'input' || zielTag === 'textarea' || zielTag === 'select') return;
+    if(e.ctrlKey || e.metaKey || e.altKey) return;
+
+    if(e.code === 'Space'){
+      e.preventDefault();
+      toggleTimer();
+    } else if(e.code === 'ArrowRight'){
+      e.preventDefault();
+      folieVor();
+    } else if(e.code === 'ArrowLeft'){
+      e.preventDefault();
+      folieZurueck();
+    }
+  });
+
+  // ================= Präsentations-Zustand =================
+  let geladenerTyp = null; // null | 'pdf' | 'pptx' | 'link'
+  let weisseFolieAktiv = false;
+  let zoomLevel = 1;
+
+  function stageAktualisieren(){
+    document.getElementById('praesentationPlatzhalter').style.display = (geladenerTyp===null && !weisseFolieAktiv) ? 'flex':'none';
+    document.getElementById('pdfWrap').style.display = (geladenerTyp==='pdf' && !weisseFolieAktiv) ? 'flex':'none';
+    document.getElementById('pptxWrap').style.display = (geladenerTyp==='pptx' && !weisseFolieAktiv) ? 'block':'none';
+    document.getElementById('linkWrap').style.display = (geladenerTyp==='link' && !weisseFolieAktiv) ? 'block':'none';
+    document.getElementById('weisseFolie').style.display = weisseFolieAktiv ? 'block':'none';
+    document.getElementById('folienLeiste').style.display = (geladenerTyp!==null && geladenerTyp!=='link' && !weisseFolieAktiv) ? 'flex':'none';
+    const btn = document.getElementById('weisseFolieBtn');
+    if(btn) btn.classList.toggle('offen', weisseFolieAktiv);
+  }
+
+  function weisseFolieUmschalten(){ weisseFolieAktiv = !weisseFolieAktiv; stageAktualisieren(); }
+
+  function zoomAendern(delta){
+    zoomLevel = Math.min(3, Math.max(0.4, +(zoomLevel + delta).toFixed(2)));
+    anwendenZoom();
+  }
+  function zoomReset(){ zoomLevel = 1; anwendenZoom(); }
+  function anwendenZoom(){
+    document.getElementById('folienBuehne').style.transform = 'scale(' + zoomLevel + ')';
+    document.getElementById('zoomAnzeige').textContent = Math.round(zoomLevel * 100) + '%';
+  }
+
+  function folienZaehlerAktualisieren(){
+    const el = document.getElementById('folienZaehler');
+    if(geladenerTyp === 'pdf') el.textContent = pdfAktuelleSeite + ' / ' + pdfSeitenAnzahl;
+    else if(geladenerTyp === 'pptx') el.textContent = (pptxAktuelleFolie + 1) + ' / ' + pptxFolien.length;
+    else el.textContent = '– / –';
+  }
+  function folieVor(){
+    if(geladenerTyp === 'pdf'){ if(pdfAktuelleSeite < pdfSeitenAnzahl){ pdfAktuelleSeite++; pdfSeiteRendern(pdfAktuelleSeite); } }
+    else if(geladenerTyp === 'pptx'){ if(pptxAktuelleFolie < pptxFolien.length - 1){ pptxAktuelleFolie++; folienAnzeigenPptx(); } }
+  }
+  function folieZurueck(){
+    if(geladenerTyp === 'pdf'){ if(pdfAktuelleSeite > 1){ pdfAktuelleSeite--; pdfSeiteRendern(pdfAktuelleSeite); } }
+    else if(geladenerTyp === 'pptx'){ if(pptxAktuelleFolie > 0){ pptxAktuelleFolie--; folienAnzeigenPptx(); } }
+  }
+
+  function praesentationEntfernen(){
+    geladenerTyp = null;
+    document.getElementById('pdfWrap').innerHTML = '<canvas id="pdfCanvas"></canvas>';
+    document.getElementById('pptxWrap').innerHTML = '';
+    document.getElementById('linkWrap').innerHTML = '';
+    pdfDoc = null; pdfAktuelleSeite = 1; pdfSeitenAnzahl = 0;
+    pptxFolien = []; pptxAktuelleFolie = 0;
+    zoomLevel = 1; anwendenZoom();
+    stageAktualisieren();
+  }
+
+  // ---------- PDF (über pdf.js) ----------
+  let pdfDoc = null, pdfAktuelleSeite = 1, pdfSeitenAnzahl = 0;
+
+  function pdfDateiLaden(file){
+    const reader = new FileReader();
+    reader.onload = function(e){
+      const typedarray = new Uint8Array(e.target.result);
+      pdfjsLib.getDocument({ data: typedarray }).promise.then(function(pdf){
+        pdfDoc = pdf; pdfSeitenAnzahl = pdf.numPages; pdfAktuelleSeite = 1;
+        geladenerTyp = 'pdf'; weisseFolieAktiv = false; zoomLevel = 1; anwendenZoom();
+        stageAktualisieren();
+        pdfSeiteRendern(1);
+      }).catch(function(){ pdfFehler(); });
+    };
+    reader.readAsArrayBuffer(file);
+  }
+  function pdfSeiteRendern(num){
+    pdfDoc.getPage(num).then(function(page){
+      const viewport = page.getViewport({ scale: 1.8 });
+      const canvas = document.getElementById('pdfCanvas');
+      canvas.width = viewport.width; canvas.height = viewport.height;
+      const ctx = canvas.getContext('2d');
+      page.render({ canvasContext: ctx, viewport: viewport });
+      folienZaehlerAktualisieren();
+    });
+  }
+  function pdfFehler(){
+    geladenerTyp = 'pdf';
+    document.getElementById('pdfWrap').innerHTML = '<div class="praesentation-platzhalter" style="position:static;"><div class="titel">PDF konnte nicht geladen werden</div></div>';
+    stageAktualisieren();
+  }
+
+  // ---------- PPTX (bestmögliche Darstellung über PPTXjs, lädt Bibliotheken bei Bedarf nach) ----------
+  let pptxLibsGeladen = false;
+  let pptxFolien = [], pptxAktuelleFolie = 0;
+
+  function ladeSkript(src){
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src; s.onload = () => resolve(); s.onerror = () => reject(new Error('Laden fehlgeschlagen: ' + src));
+      document.head.appendChild(s);
+    });
+  }
+  function ladeStyle(href){
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; document.head.appendChild(l);
+  }
+  async function pptxLibsSicherstellen(){
+    if(pptxLibsGeladen) return;
+    ladeStyle('https://cdn.jsdelivr.net/gh/meshesha/PPTXjs/css/pptxjs.css');
+    await ladeSkript('https://code.jquery.com/jquery-3.6.0.min.js');
+    await ladeSkript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+    await ladeSkript('https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js');
+    await ladeSkript('https://cdn.jsdelivr.net/gh/meshesha/PPTXjs/js/pptxjs.js');
+    await ladeSkript('https://cdn.jsdelivr.net/gh/meshesha/PPTXjs/js/divs2slides.js');
+    pptxLibsGeladen = true;
+  }
+  async function pptxDateiLaden(file){
+    try{
+      await pptxLibsSicherstellen();
+      const url = URL.createObjectURL(file);
+      const target = document.getElementById('pptxWrap');
+      target.innerHTML = '';
+      window.jQuery(target).pptxToHtml({ pptxFileUrl: url, slideMode: false, keyBoardShortCut: false, slidesScale: "100%" });
+      warteAufFolien(target, 0);
+    }catch(e){ pptxFehler(); }
+  }
+  function warteAufFolien(target, versuche){
+    const folien = target.querySelectorAll('.slide');
+    if(folien.length > 0){
+      pptxFolien = Array.from(folien);
+      pptxAktuelleFolie = 0;
+      geladenerTyp = 'pptx'; weisseFolieAktiv = false; zoomLevel = 1; anwendenZoom();
+      stageAktualisieren();
+      folienAnzeigenPptx();
+    } else if(versuche < 40){
+      setTimeout(() => warteAufFolien(target, versuche + 1), 250);
+    } else {
+      pptxFehler();
+    }
+  }
+  function folienAnzeigenPptx(){
+    pptxFolien.forEach((f, i) => { f.style.display = (i === pptxAktuelleFolie) ? 'block' : 'none'; });
+    folienZaehlerAktualisieren();
+  }
+  function pptxFehler(){
+    geladenerTyp = 'pptx';
+    document.getElementById('pptxWrap').innerHTML = '<div class="praesentation-platzhalter" style="position:static;"><div class="titel">PPTX konnte nicht geladen werden</div><div style="max-width:320px;font-size:0.85rem;color:var(--text-sekundaer)">Bitte stattdessen als PDF exportieren – das läuft zuverlässiger.</div></div>';
+    stageAktualisieren();
+  }
+
+  // ---------- Datei-Upload-Weiche ----------
+  document.getElementById('praesentationDatei').addEventListener('change', function(e){
+    const datei = e.target.files[0];
+    if(!datei) return;
+    const name = datei.name.toLowerCase();
+    if(name.endsWith('.pdf') || datei.type === 'application/pdf'){
+      pdfDateiLaden(datei);
+    } else if(name.endsWith('.pptx')){
+      pptxDateiLaden(datei);
+    } else {
+      alert('Bitte eine PDF- oder PPTX-Datei auswählen.');
+      return;
+    }
+    fensterSchliessen('praesentation');
+  });
+
+  // ---------- Online-Link ----------
+  function praesentationLinkLaden(){
+    const url = document.getElementById('praesentationLink').value.trim();
+    if(url.length === 0) return;
+    document.getElementById('linkWrap').innerHTML = '<iframe src="' + url + '" allow="fullscreen" allowfullscreen></iframe>';
+    geladenerTyp = 'link'; weisseFolieAktiv = false; zoomLevel = 1; anwendenZoom();
+    stageAktualisieren();
+    fensterSchliessen('praesentation');
+  }
+
+  stageAktualisieren();
+
+  // ================= Klasse (mehrere Namenslisten per Dropdown) =================
+  const klasseTextarea = document.getElementById('klasseTextarea');
+  const klasseAuswahl = document.getElementById('klasseAuswahl');
+  const SPEICHER = 'classroomscreen.v1';
+  let klassenListen = { "Klasse 1": "" };
+  let aktiveKlasse = "Klasse 1";
+  let aktuellerPool = [];
+  try{
+    const gespeichert = JSON.parse(localStorage.getItem(SPEICHER) || 'null');
+    if(gespeichert && gespeichert.klassenListen && Object.keys(gespeichert.klassenListen).length){
+      klassenListen = gespeichert.klassenListen;
+      aktiveKlasse = klassenListen[gespeichert.aktiveKlasse] !== undefined ? gespeichert.aktiveKlasse : Object.keys(klassenListen)[0];
+    }
+  }catch(e){}
+  function speichern(){
+    try{
+      klassenListen[aktiveKlasse] = klasseTextarea.value;
+      localStorage.setItem(SPEICHER, JSON.stringify({ klassenListen, aktiveKlasse, agenda: typeof agendaItems !== 'undefined' ? agendaItems : [] }));
+    }catch(e){}
+  }
+
+  function klasseDropdownAktualisieren(){
+    klasseAuswahl.innerHTML = '';
+    Object.keys(klassenListen).forEach(name => {
+      const opt = document.createElement('option');
+      opt.value = name; opt.textContent = name;
+      if(name === aktiveKlasse) opt.selected = true;
+      klasseAuswahl.appendChild(opt);
+    });
+  }
+  function klasseWechseln(){
+    klassenListen[aktiveKlasse] = klasseTextarea.value;
+    aktiveKlasse = klasseAuswahl.value;
+    klasseTextarea.value = klassenListen[aktiveKlasse];
+    updateAnzahlHinweis();
+    aktuellerPool = [...getKlassenNamen()];
+    document.getElementById('nameCard').textContent = 'Bereit';
+    updatePoolStatus();
+    speichern();
+  }
+  function klasseHinzufuegen(){
+    const name = window.prompt('Name der neuen Klasse/Lerngruppe:');
+    if(!name || name.trim().length === 0) return;
+    const bereinigt = name.trim();
+    klassenListen[aktiveKlasse] = klasseTextarea.value;
+    klassenListen[bereinigt] = "";
+    aktiveKlasse = bereinigt;
+    klasseDropdownAktualisieren();
+    klasseTextarea.value = "";
+    updateAnzahlHinweis();
+    aktuellerPool = [];
+    updatePoolStatus();
+    speichern();
+  }
+  function klasseLoeschen(){
+    const namen = Object.keys(klassenListen);
+    if(namen.length <= 1){ alert('Es muss mindestens eine Klasse/Lerngruppe geben.'); return; }
+    if(!confirm('„' + aktiveKlasse + '" wirklich löschen?')) return;
+    delete klassenListen[aktiveKlasse];
+    aktiveKlasse = Object.keys(klassenListen)[0];
+    klasseDropdownAktualisieren();
+    klasseTextarea.value = klassenListen[aktiveKlasse];
+    updateAnzahlHinweis();
+    aktuellerPool = [...getKlassenNamen()];
+    updatePoolStatus();
+    speichern();
+  }
+  function getKlassenNamen(){ return klasseTextarea.value.split('\n').map(n => n.trim()).filter(n => n.length > 0); }
+  function updateAnzahlHinweis(){
+    const anzahl = getKlassenNamen().length;
+    document.getElementById('anzahlHinweis').textContent = anzahl + (anzahl === 1 ? ' Name eingetragen' : ' Namen eingetragen');
+  }
+  klasseTextarea.addEventListener('input', () => {
+    klassenListen[aktiveKlasse] = klasseTextarea.value;
+    updateAnzahlHinweis();
+    speichern();
+  });
+  klasseDropdownAktualisieren();
+  klasseTextarea.value = klassenListen[aktiveKlasse] || '';
+  aktuellerPool = [...getKlassenNamen()];
+
+  // ================= Timer (Countdown) =================
+  let timerSeconds = 300, timerInterval = null, timerRunning = false;
+  function formatZeit(sek){ const m = Math.floor(sek/60).toString().padStart(2,'0'); const s = (sek%60).toString().padStart(2,'0'); return m+':'+s; }
+  function renderTimer(){
+    const d = document.getElementById('timerDisplay');
+    d.textContent = formatZeit(timerSeconds);
+    d.classList.remove('warn','done');
+    if(timerSeconds === 0) d.classList.add('done'); else if(timerSeconds <= 30) d.classList.add('warn');
+  }
+  function setTimer(min){ stopTimerInterval(); timerSeconds = min*60; renderTimer(); document.getElementById('startPauseBtn').textContent='Start'; timerRunning=false; }
+  function setCustomTimer(){ const v = parseInt(document.getElementById('customMin').value,10); if(!isNaN(v) && v>0) setTimer(v); }
+  function toggleTimer(){
+    const btn = document.getElementById('startPauseBtn');
+    if(timerRunning){ stopTimerInterval(); btn.textContent='Weiter'; }
+    else{
+      if(timerSeconds<=0) return;
+      timerRunning = true; btn.textContent='Pause';
+      timerInterval = setInterval(() => {
+        timerSeconds--; renderTimer();
+        if(timerSeconds<=0){ stopTimerInterval(); btn.textContent='Start'; beep(); }
+      }, 1000);
+    }
+  }
+  function stopTimerInterval(){ clearInterval(timerInterval); timerInterval=null; timerRunning=false; }
+  function resetTimer(){ stopTimerInterval(); setTimer(5); }
+  function beep(){
+    try{
+      const ctx = new (window.AudioContext||window.webkitAudioContext)();
+      const osc = ctx.createOscillator(); const gain = ctx.createGain();
+      osc.type='sine'; osc.frequency.value=880;
+      gain.gain.setValueAtTime(0.25, ctx.currentTime);
+      osc.connect(gain); gain.connect(ctx.destination); osc.start();
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime+0.9); osc.stop(ctx.currentTime+0.9);
+    }catch(e){}
+  }
+  renderTimer();
+
+  // ================= Stoppuhr (Count-up) =================
+  let stoppuhrSeconds = 0, stoppuhrInterval = null, stoppuhrRunning = false;
+  function formatStoppuhr(sek){
+    const h = Math.floor(sek/3600);
+    const m = Math.floor((sek%3600)/60).toString().padStart(2,'0');
+    const s = (sek%60).toString().padStart(2,'0');
+    return h>0 ? h+':'+m+':'+s : m+':'+s;
+  }
+  function renderStoppuhr(){ document.getElementById('stoppuhrDisplay').textContent = formatStoppuhr(stoppuhrSeconds); }
+  function stoppuhrToggle(){
+    const btn = document.getElementById('stoppuhrBtn');
+    if(stoppuhrRunning){ clearInterval(stoppuhrInterval); stoppuhrRunning=false; btn.textContent='Weiter'; }
+    else{ stoppuhrRunning=true; btn.textContent='Pause';
+      stoppuhrInterval = setInterval(() => { stoppuhrSeconds++; renderStoppuhr(); }, 1000);
+    }
+  }
+  function stoppuhrReset(){ clearInterval(stoppuhrInterval); stoppuhrRunning=false; stoppuhrSeconds=0; renderStoppuhr(); document.getElementById('stoppuhrBtn').textContent='Start'; }
+  renderStoppuhr();
+
+  // ================= Namen ziehen =================
+  function nameZiehen(){
+    const namen = getKlassenNamen();
+    if(namen.length === 0){ document.getElementById('nameCard').textContent = 'Keine Namen in der Klassenliste'; return; }
+    const ohneZuruecklegen = document.getElementById('ohneZuruecklegen').checked;
+    let quelle = ohneZuruecklegen ? aktuellerPool : namen;
+    if(ohneZuruecklegen && quelle.length === 0){ document.getElementById('nameCard').textContent = 'Alle Namen gezogen 🎉'; updatePoolStatus(); return; }
+    const index = Math.floor(Math.random()*quelle.length);
+    document.getElementById('nameCard').textContent = quelle[index];
+    if(ohneZuruecklegen){ aktuellerPool.splice(index,1); updatePoolStatus(); }
+  }
+  function updatePoolStatus(){
+    const ohneZuruecklegen = document.getElementById('ohneZuruecklegen').checked;
+    const status = document.getElementById('poolStatus');
+    status.textContent = ohneZuruecklegen ? (aktuellerPool.length + ' von ' + getKlassenNamen().length + ' übrig') : '';
+  }
+  function poolZuruecksetzen(){ aktuellerPool = [...getKlassenNamen()]; document.getElementById('nameCard').textContent='Bereit'; updatePoolStatus(); }
+  document.getElementById('ohneZuruecklegen').addEventListener('change', () => { aktuellerPool = [...getKlassenNamen()]; updatePoolStatus(); });
+
+  // ================= Gruppeneinteilung =================
+  function gruppenBilden(){
+    const namen = shuffle([...getKlassenNamen()]);
+    const container = document.getElementById('gruppenErgebnis');
+    container.innerHTML = '';
+    if(namen.length === 0){ container.innerHTML = '<p style="color:var(--text-sekundaer)">Keine Namen in der Klassenliste.</p>'; return; }
+    const modus = document.getElementById('gruppenModus').value;
+    const zahl = Math.max(1, parseInt(document.getElementById('gruppenZahl').value,10) || 1);
+    let gruppenAnzahl = modus === 'anzahlGruppen' ? Math.min(zahl, namen.length) : Math.max(1, Math.ceil(namen.length/zahl));
+    const gruppen = Array.from({length: gruppenAnzahl}, () => []);
+    namen.forEach((name,i) => { gruppen[i % gruppenAnzahl].push(name); });
+    gruppen.forEach((gruppe,i) => {
+      const box = document.createElement('div'); box.className='gruppe-box';
+      box.innerHTML = '<h3>Gruppe '+(i+1)+'</h3><ul>'+gruppe.map(n => '<li>'+escapeHtml(n)+'</li>').join('')+'</ul>';
+      container.appendChild(box);
+    });
+  }
+  function shuffle(arr){ for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]]; } return arr; }
+  function escapeHtml(str){ const div=document.createElement('div'); div.textContent=str; return div.innerHTML; }
+
+  // ================= Lärmampel =================
+  const ampelLabels = { rot:'Ruhe bitte', gelb:'Gedämpfte Lautstärke', gruen:'Gesprächslautstärke ok' };
+  function ampelSetzen(farbe){
+    ['rot','gelb','gruen'].forEach(f => document.getElementById('licht'+f.charAt(0).toUpperCase()+f.slice(1)).classList.remove('aktiv'));
+    document.getElementById('licht'+farbe.charAt(0).toUpperCase()+farbe.slice(1)).classList.add('aktiv');
+    document.getElementById('ampelLabel').textContent = ampelLabels[farbe];
+  }
+  ampelSetzen('rot');
+
+  // ================= Sozialform =================
+  const sozialformLabels = { einzel: 'Einzelarbeit', partner: 'Partnerarbeit', gruppe: 'Gruppenarbeit' };
+  const sozialformButtons = { einzel: 'sfEinzel', partner: 'sfPartner', gruppe: 'sfGruppe' };
+  function sozialformSetzen(form){
+    Object.values(sozialformButtons).forEach(id => document.getElementById(id).classList.remove('aktiv'));
+    document.getElementById(sozialformButtons[form]).classList.add('aktiv');
+    document.getElementById('sozialformLabel').textContent = sozialformLabels[form];
+  }
+
+  // ================= Agenda =================
+  let agendaItems = [];
+  try{ const g = JSON.parse(localStorage.getItem(SPEICHER) || 'null'); if(g && Array.isArray(g.agenda)) agendaItems = g.agenda; }catch(e){}
+  function agendaHinzufuegen(){
+    const input = document.getElementById('agendaInput'); const text = input.value.trim();
+    if(text.length === 0) return;
+    agendaItems.push({text, erledigt:false}); input.value=''; renderAgenda();
+  }
+  document.getElementById('agendaInput').addEventListener('keydown', (e) => { if(e.key==='Enter') agendaHinzufuegen(); });
+  function agendaToggle(i){ agendaItems[i].erledigt = !agendaItems[i].erledigt; renderAgenda(); }
+  function agendaEntfernen(i){ agendaItems.splice(i,1); renderAgenda(); }
+  function renderAgenda(){
+    const liste = document.getElementById('agendaListe'); liste.innerHTML = '';
+    agendaItems.forEach((item,i) => {
+      const li = document.createElement('li'); li.className = 'agenda-item' + (item.erledigt ? ' erledigt' : '');
+      li.innerHTML = '<button class="agenda-check'+(item.erledigt?' done':'')+'" onclick="agendaToggle('+i+')"></button><span>'+escapeHtml(item.text)+'</span><button class="agenda-remove" onclick="agendaEntfernen('+i+')">×</button>';
+      liste.appendChild(li);
+    });
+    speichern();
+  }
+  renderAgenda();
+  if('serviceWorker' in navigator){ window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {})); }
+</script>
+
+</body>
+</html>

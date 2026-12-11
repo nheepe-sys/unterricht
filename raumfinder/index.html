@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Raumfinder</title>
+<meta name="theme-color" content="#eef1ee">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Raumfinder">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: Kopfleiste mit Suche · Stockwerk-Reiter · Plan (Raster in Metern) links, Detailspalte rechts; mobil gestapelt */
+:root{
+  --bg:#eef1ee; --paper:#fbfcfa; --ink:#1d2a24; --muted:#5d6b64; --line:#c9d2cc; --grid:#dfe5e0; --grid-major:#c3ccc6;
+  --accent:#0f7a4a; --accent-ink:#ffffff; --accent-soft:#d6ecdf; --danger:#b23a2a; --hit:#e8a400;
+  --surface:#ffffff; --field:#f5f7f5;
+  --t-klasse:#d9e6f2; --t-fach:#e4dcf0; --t-verw:#f3e2cf; --t-lehrer:#f6d8d2; --t-wc:#d8ece9; --t-treppe:#d5d9d6; --t-flur:#eef0ec; --t-sonst:#ece8d6;
+  --f-display:"Familjen Grotesk","Helvetica Neue",Arial,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121815; --paper:#18201c; --ink:#e3ebe6; --muted:#97a69e; --line:#34413a; --grid:#222c27; --grid-major:#2f3b35;
+  --accent:#3fbf80; --accent-ink:#06150d; --accent-soft:#183a29; --danger:#e07563; --hit:#f2bd3a;
+  --surface:#1b2420; --field:#222c27;
+  --t-klasse:#21364a; --t-fach:#33294a; --t-verw:#46341f; --t-lehrer:#4a2b26; --t-wc:#1f3d39; --t-treppe:#2c322f; --t-flur:#1f2723; --t-sonst:#3a3622;
+  color-scheme:dark}}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.45;-webkit-text-size-adjust:100%;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);box-sizing:border-box}
+*{box-sizing:border-box}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{display:flex;flex-direction:column;height:100%;padding-inline:16px;gap:10px;padding-block:12px}
+
+/* Kopfleiste */
+.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:9px;font-family:var(--f-display);font-weight:700;font-size:20px;letter-spacing:-.01em;white-space:nowrap}
+.brand svg{flex:none}
+.search{position:relative;flex:1 1 260px;min-width:0;max-width:520px}
+.search input{width:100%;height:40px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);padding:0 12px 0 38px;font-size:15px}
+.search input:focus{border-color:var(--accent);outline:none}
+.search .ico{position:absolute;left:12px;top:11px;color:var(--muted);pointer-events:none}
+.search kbd{position:absolute;right:10px;top:10px;font-family:var(--f-mono);font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+.results{position:absolute;top:46px;left:0;right:0;z-index:30;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgb(0 0 0 / .14);overflow:hidden;max-height:60vh;overflow-y:auto}
+.results button{display:flex;width:100%;align-items:center;gap:10px;border:0;background:none;padding:9px 12px;text-align:left}
+.results button[aria-selected="true"],.results button:hover{background:var(--accent-soft)}
+.results .sw{width:12px;height:12px;border-radius:3px;border:1px solid var(--ink);flex:none}
+.results .nm{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.results .fl{margin-left:auto;font-family:var(--f-mono);font-size:12px;color:var(--muted);white-space:nowrap}
+.results .empty{padding:12px;color:var(--muted)}
+.undo{display:flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface);margin-left:auto}
+.undo button{display:flex;align-items:center;gap:6px;border:0;background:none;height:37px;padding:0 11px;font-weight:500}
+.undo button+button{border-left:1px solid var(--line)}
+.undo button:hover:not(:disabled){background:var(--field)}
+.undo button:disabled{color:var(--muted);opacity:.5;cursor:default}
+.mode{display:flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+.mode button{border:0;background:none;padding:0 14px;height:37px;font-weight:500;color:var(--muted)}
+.mode button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.status{font-size:12px;color:var(--muted);font-family:var(--f-mono);white-space:nowrap}
+
+/* Stockwerke */
+.floors{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.floors button{flex:none;border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 14px;font-weight:500;white-space:nowrap}
+.floors button[aria-current="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.floors .add{border-style:dashed;color:var(--muted)}
+
+/* Arbeitsbereich */
+.work{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px}
+.stage{position:relative;min-height:0;border:1.5px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg)}
+#plan{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+.stage.edit #plan{cursor:crosshair}
+.stage.view #plan{cursor:grab}
+.tools{position:absolute;left:10px;right:10px;top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;pointer-events:none}
+.tools>*{pointer-events:auto}
+.chips{display:flex;flex-wrap:wrap;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:0 2px 10px rgb(0 0 0 / .06)}
+.chip{display:flex;align-items:center;gap:6px;border:1px solid transparent;background:none;border-radius:7px;padding:4px 8px;font-size:13px}
+.chip .sw{width:12px;height:12px;border-radius:3px;border:1px solid var(--ink);flex:none}
+.chip .k{font-family:var(--f-mono);font-size:10px;color:var(--muted)}
+.chip[aria-pressed="true"]{border-color:var(--ink);background:var(--field);font-weight:600}
+.zoom{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.zoom button{border:0;background:none;width:38px;height:36px;font-size:18px}
+.zoom button+button{border-top:1px solid var(--line)}
+.zoom button:hover{background:var(--field)}
+.hint{position:absolute;left:10px;bottom:10px;max-width:min(520px,calc(100% - 70px));background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:7px 11px;font-size:12.5px;color:var(--muted)}
+.hint b{color:var(--ink);font-weight:600}
+.scale{font-family:var(--f-mono)}
+.quick{position:absolute;z-index:20;display:flex;gap:4px;background:var(--surface);border:1.5px solid var(--accent);border-radius:9px;padding:3px;box-shadow:0 8px 24px rgb(0 0 0 / .18)}
+.quick input{border:0;background:var(--field);border-radius:6px;padding:5px 8px;width:150px;font-weight:600}
+.quick input:focus{outline:none}
+.quick button{border:0;background:var(--accent);color:var(--accent-ink);border-radius:6px;padding:0 10px;font-weight:600}
+.emptystate{position:absolute;inset:0;display:grid;place-items:center;padding:20px}
+.emptystate .card{max-width:420px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px}
+.emptystate h2{font-family:var(--f-display);font-size:22px;margin:0 0 6px;text-wrap:balance}
+.emptystate ol{padding-left:20px;margin:10px 0 16px;color:var(--muted)}
+.emptystate li{margin-bottom:4px}
+
+/* SVG */
+.grid-minor{stroke:var(--grid)}
+.grid-major{stroke:var(--grid-major)}
+.floorbg{fill:var(--paper)}
+.floorrim{fill:none;stroke:var(--ink);stroke-width:2;vector-effect:non-scaling-stroke}
+.room .rbody{stroke:var(--ink);stroke-width:1.3;vector-effect:non-scaling-stroke}
+.room .rname{fill:var(--ink);font-family:var(--f-display);font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.room .rsub{fill:var(--muted);font-family:var(--f-body);text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.room.noname .rname{fill:var(--muted);font-weight:500}
+.room.sel .rbody{stroke:var(--accent);stroke-width:3}
+.t-klasse{fill:var(--t-klasse);background:var(--t-klasse)}
+.t-fach{fill:var(--t-fach);background:var(--t-fach)}
+.t-verw{fill:var(--t-verw);background:var(--t-verw)}
+.t-lehrer{fill:var(--t-lehrer);background:var(--t-lehrer)}
+.t-wc{fill:var(--t-wc);background:var(--t-wc)}
+.t-treppe{fill:var(--t-treppe);background:var(--t-treppe)}
+.t-flur{fill:var(--t-flur);background:var(--t-flur)}
+.t-sonst{fill:var(--t-sonst);background:var(--t-sonst)}
+.handle{fill:var(--surface);stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
+.draft{fill:var(--accent-soft);fill-opacity:.7;stroke:var(--accent);stroke-width:2;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}
+.draftlbl{fill:var(--accent);font-family:var(--f-mono);font-weight:500;text-anchor:middle}
+.ring{fill:none;stroke:var(--hit);stroke-width:5;vector-effect:non-scaling-stroke;animation:pulse 1.1s ease-out 3}
+@keyframes pulse{0%{stroke-opacity:1;stroke-width:9}100%{stroke-opacity:.15;stroke-width:3}}
+@media (prefers-reduced-motion:reduce){.ring{animation:none}}
+
+/* Detailspalte */
+.panel{min-height:0;overflow-y:auto;background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.panel h3{font-family:var(--f-display);font-size:18px;margin:0;text-wrap:balance}
+.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:12px;color:var(--muted);font-weight:500}
+.field input,.field select,.field textarea{background:var(--field);border:1px solid var(--line);border-radius:8px;padding:7px 9px;width:100%}
+.field textarea{min-height:76px;resize:vertical}
+.field input:focus,.field select:focus,.field textarea:focus{border-color:var(--accent);outline:none}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>.field{flex:1 1 80px;min-width:0}
+.btn{border:1px solid var(--line);background:var(--field);border-radius:8px;padding:7px 11px;font-weight:500}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--danger)}
+.btn.danger.armed{background:var(--danger);border-color:var(--danger);color:var(--paper)}
+.measure{font-family:var(--f-mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.roomlist{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.roomlist button{display:flex;align-items:center;gap:8px;border:0;background:none;padding:7px 10px;text-align:left}
+.roomlist button+button{border-top:1px solid var(--line)}
+.roomlist button:hover{background:var(--field)}
+.roomlist .sw{width:11px;height:11px;border-radius:3px;border:1px solid var(--ink);flex:none}
+.roomlist .n{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.roomlist .t{margin-left:auto;font-size:12px;color:var(--muted);white-space:nowrap}
+.muted{color:var(--muted)}
+.small{font-size:12.5px}
+input[type=range]{accent-color:var(--accent);width:100%}
+.legendrow{display:flex;gap:6px;flex-wrap:wrap}
+
+.toast{position:absolute;left:50%;top:64px;transform:translateX(-50%);z-index:25;max-width:min(460px,calc(100% - 32px));background:var(--ink);color:var(--paper);border-radius:10px;padding:9px 14px;font-size:13px;box-shadow:0 8px 24px rgb(0 0 0 / .2)}
+.seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:4px;gap:4px;box-shadow:0 2px 10px rgb(0 0 0 / .06)}
+.seg button{border:0;background:none;border-radius:7px;padding:5px 12px;font-weight:500;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.canvasrim{fill:none;stroke:var(--line);stroke-width:1.5;stroke-dasharray:6 5;vector-effect:non-scaling-stroke}
+.wing-edge{fill:var(--ink);stroke:var(--ink);stroke-width:5;vector-effect:non-scaling-stroke}
+.wing-fill{fill:var(--paper)}
+.wing-hit{fill:transparent;stroke:var(--muted);stroke-width:1;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;cursor:move}
+.wing-hit.sel{stroke:var(--accent);stroke-width:3;stroke-dasharray:none}
+.wing-lbl{fill:var(--muted);font-family:var(--f-body);font-weight:600;pointer-events:none}
+.dim{opacity:.35;pointer-events:none}
+.overlay{position:fixed;inset:0;z-index:50;background:rgb(0 0 0 / .55);display:grid;place-items:center;padding:16px}
+.overlay .card{background:var(--surface);border-radius:14px;padding:16px;max-width:min(900px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.overlay img{border:1px solid var(--line);border-radius:8px;background:#fff;-webkit-touch-callout:default}
+@media (max-width:820px){
+  .app{height:auto;min-height:100%}
+  .work{grid-template-columns:1fr}
+  .stage{height:62vh;min-height:360px}
+  .panel{overflow:visible}
+  .undo span{display:none}
+  .search{flex-basis:100%;max-width:none;order:3}
+  .search kbd{display:none}
+  .hint{display:none}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1.5" y="1.5" width="23" height="23" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M1.5 11h9V1.5M10.5 24.5V17h14" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="8" r="3" fill="var(--accent)"/></svg>
+      Raumfinder
+    </div>
+    <div class="search" role="search">
+      <svg class="ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input id="q" type="search" placeholder="Raum suchen, z. B. A104, Physik, Sekretariat" autocomplete="off" aria-label="Raum suchen" aria-controls="results">
+      <kbd>/</kbd>
+      <div id="results" class="results" role="listbox" hidden></div>
+    </div>
+    <div class="undo" role="group" aria-label="Verlauf">
+      <button id="undo" title="Rückgängig (⌘Z / Strg+Z)" aria-label="Rückgängig"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Rückgängig</span></button>
+      <button id="redo" title="Wiederholen (⌘⇧Z / Strg+Y)" aria-label="Wiederholen"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="mode" role="group" aria-label="Modus">
+      <button id="m-view" aria-pressed="true">Ansehen</button>
+      <button id="m-edit" aria-pressed="false">Bearbeiten</button>
+    </div>
+    <span id="status" class="status">Lädt …</span>
+  </header>
+
+  <nav id="floors" class="floors" aria-label="Stockwerke"></nav>
+
+  <main class="work">
+    <section id="stage" class="stage view" aria-label="Gebäudeplan">
+      <svg id="plan" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+        <defs>
+          <pattern id="g1" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" class="grid-minor" stroke-width="0.04"/></pattern>
+          <pattern id="g5" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="url(#g1)"/><path d="M5 0H0V5" fill="none" class="grid-major" stroke-width="0.08"/></pattern>
+        </defs>
+        <g id="layer-floor"></g>
+        <g id="layer-rooms"></g>
+        <g id="layer-ui"></g>
+      </svg>
+      <div class="tools" id="tools" hidden>
+        <div class="seg" role="group" aria-label="Was zeichnen?">
+          <button id="tool-room" aria-pressed="true">Räume</button>
+          <button id="tool-wing" aria-pressed="false">Grundriss</button>
+        </div>
+        <div class="chips" id="typechips" role="group" aria-label="Raumtyp für neue Räume"></div>
+      </div>
+      <div class="zoom" aria-label="Zoom">
+        <button id="z-in" aria-label="Hineinzoomen">+</button>
+        <button id="z-out" aria-label="Herauszoomen">−</button>
+        <button id="z-fit" aria-label="Ganzes Stockwerk zeigen" style="font-size:14px">⤢</button>
+        <button id="z-png" aria-label="Stockwerk als PNG speichern" title="Als PNG speichern" style="font-size:11px;font-weight:600">PNG</button>
+      </div>
+      <div class="overlay" id="overlay" hidden>
+        <div class="card">
+          <div class="row" style="align-items:center;justify-content:space-between"><b id="ov-title">PNG-Export</b><span class="row"><button class="btn primary" id="ov-save">Sichern</button><button class="btn" id="ov-close">Schließen</button></span></div>
+          <p class="small muted" id="ov-text" style="margin:0">„Sichern“ legt das Bild in Downloads ab oder öffnet auf dem iPad das Teilen-Menü. Alternativ das Bild lange drücken.</p>
+          <img id="ov-img" alt="Exportierter Raumplan">
+        </div>
+      </div>
+      <div class="hint" id="hint"></div>
+      <div class="toast" id="toast" role="status" hidden></div>
+      <div class="quick" id="quick" hidden>
+        <input id="quick-in" aria-label="Raumname" placeholder="Name / Nr.">
+        <button id="quick-ok">OK</button>
+      </div>
+      <div class="emptystate" id="empty" hidden>
+        <div class="card">
+          <div class="eyebrow">Neues Gebäude</div>
+          <h2>Leg das erste Stockwerk an</h2>
+          <ol>
+            <li>Stockwerk anlegen, optional ein Foto vom Flucht- oder Lageplan als Vorlage hochladen.</li>
+            <li>Im Modus <b>Bearbeiten</b> Räume mit gedrückter Maus aufziehen und direkt benennen.</li>
+            <li>Später einfach oben suchen, der Raum wird im Plan markiert.</li>
+          </ol>
+          <div class="row"><button class="btn primary" id="first-floor">Erdgeschoss anlegen</button><button class="btn" id="first-import">Datei importieren</button></div>
+        </div>
+      </div>
+    </section>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </main>
+</div>
+<input type="file" id="importfile" accept="application/json,.json" hidden>
+
+<script>
+(() => {
+const TYPES = [
+  {k:'klasse', label:'Klassenraum'},
+  {k:'fach',   label:'Fachraum'},
+  {k:'verw',   label:'Verwaltung'},
+  {k:'lehrer', label:'Lehrerzimmer'},
+  {k:'wc',     label:'WC'},
+  {k:'treppe', label:'Treppe / Aufzug'},
+  {k:'flur',   label:'Flur / Halle'},
+  {k:'sonst',  label:'Sonstiges'},
+];
+const typeLabel = k => (TYPES.find(t => t.k === k) || TYPES[7]).label;
+const SNAP = 0.5, LS = 'raumfinder.v1';
+const $ = id => document.getElementById(id);
+const svg = $('plan'), stage = $('stage'), panel = $('panel');
+const NS = 'http://www.w3.org/2000/svg';
+const uid = () => Math.random().toString(36).slice(2, 10);
+const snap = v => Math.round(v / SNAP) * SNAP;
+const fmt = v => (Math.round(v * 10) / 10).toLocaleString('de-DE');
+
+let state = { floors: [] };
+let ui = { floorId: null, sel: null, selKind: 'room', mode: 'view', tool: 'room', type: 'klasse', lastName: '', hit: null, confirm: null };
+let view = { x: -5, y: -5, w: 90 };
+
+/* ---------- Speicherung (nur auf diesem Gerät) ---------- */
+function readLocal() { try { const s = localStorage.getItem(LS); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+function writeLocal() {
+  try { localStorage.setItem(LS, JSON.stringify(state)); setStatus('Auf diesem Gerät gespeichert'); }
+  catch (e) { setStatus('Speicher voll – bitte exportieren'); }
+}
+function setStatus(t) { $('status').textContent = t; }
+if (navigator.storage && navigator.storage.persist) { try { navigator.storage.persist(); } catch (e) {} }
+
+/* Rückgängig: vor jeder Änderungsgruppe wird der letzte ruhige Stand gemerkt */
+const undoStack = [], redoStack = []; let baseline = null, groupOpen = false, groupTimer = null, restoring = false;
+const snapFloors = () => JSON.stringify(state.floors);
+function settle() { groupOpen = false; clearTimeout(groupTimer); baseline = snapFloors(); updateUndoBtns(); }
+function recordChange() {
+  if (restoring) return;
+  if (!groupOpen) {
+    if (baseline !== null && baseline !== snapFloors()) { undoStack.push(baseline); if (undoStack.length > 80) undoStack.shift(); redoStack.length = 0; }
+    groupOpen = true;
+  }
+  clearTimeout(groupTimer); groupTimer = setTimeout(settle, 800);
+  updateUndoBtns();
+}
+function restore(json) {
+  state.floors = JSON.parse(json);
+  writeLocal();
+  if (!state.floors.find(f => f.id === ui.floorId)) ui.floorId = state.floors[0] ? state.floors[0].id : null;
+  if (ui.sel && !curRoom()) select(null);
+  hideQuick(); baseline = snapFloors(); render();
+}
+function undo() {
+  if (groupOpen) settle();
+  if (!undoStack.length) { toast('Nichts mehr rückgängig zu machen.'); return; }
+  redoStack.push(snapFloors()); restore(undoStack.pop()); toast('Rückgängig gemacht'); updateUndoBtns();
+}
+function redo() {
+  if (groupOpen) settle();
+  if (!redoStack.length) return;
+  undoStack.push(snapFloors()); restore(redoStack.pop()); toast('Wiederhergestellt'); updateUndoBtns();
+}
+function updateUndoBtns() {
+  const u = $('undo'), r = $('redo'); if (!u) return;
+  u.disabled = !undoStack.length && !groupOpen; r.disabled = !redoStack.length;
+}
+function save(floorId) {
+  recordChange();
+  const fl = state.floors.find(x => x.id === floorId); if (fl) fl.rev = Date.now();
+  writeLocal();
+}
+
+/* ---------- Export / Import (zum Übertragen zwischen Mac und iPad) ---------- */
+async function shareOrDownload(name, blob) {
+  try {
+    const f = new File([blob], name, { type: blob.type });
+    if (navigator.canShare && navigator.canShare({ files: [f] }) && 'ontouchend' in document) { await navigator.share({ files: [f], title: name }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function exportData() {
+  const name = 'Raumfinder-' + new Date().toISOString().slice(0, 10) + '.json';
+  shareOrDownload(name, new Blob([JSON.stringify({ app: 'raumfinder', version: 1, floors: state.floors }, null, 1)], { type: 'application/json' }));
+}
+function importData(file) {
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const d = JSON.parse(r.result); const floors = Array.isArray(d) ? d : d.floors;
+      if (!Array.isArray(floors)) throw 0;
+      floors.forEach(f => { f.id = f.id || uid(); f.rooms = Array.isArray(f.rooms) ? f.rooms : []; f.wings = Array.isArray(f.wings) ? f.wings : []; f.w = f.w || 80; f.h = f.h || 50; });
+      if (state.floors.length && !confirm('Die importierte Datei ersetzt alle Stockwerke auf diesem Gerät. Fortfahren?')) return;
+      recordChange();
+      state.floors = floors.sort((a, b) => (a.order || 0) - (b.order || 0));
+      ui.floorId = state.floors[0] ? state.floors[0].id : null; select(null);
+      writeLocal(); render(); fit(); toast(`${floors.length} Stockwerk${floors.length === 1 ? '' : 'e'} importiert.`);
+    } catch (e) { toast('Diese Datei ist kein Raumfinder-Export.'); }
+  };
+  r.readAsText(file);
+}
+$('importfile').addEventListener('change', e => { const f = e.target.files[0]; if (f) importData(f); e.target.value = ''; });
+
+/* ---------- Zugriff ---------- */
+const curFloor = () => state.floors.find(f => f.id === ui.floorId) || null;
+const kindOf = () => ui.tool === 'wing' && ui.mode === 'edit' ? 'wing' : 'room';
+const listOf = (f, k) => k === 'wing' ? (f.wings || (f.wings = [])) : f.rooms;
+const curRoom = () => { const f = curFloor(); return f && ui.sel ? listOf(f, ui.selKind).find(r => r.id === ui.sel) || null : null; };
+function select(id, kind) { ui.sel = id; ui.selKind = id ? (kind || 'room') : 'room'; }
+
+function nextName(n) {
+  const m = /^(.*?)(\d+)(\D*)$/.exec(n || '');
+  if (!m) return '';
+  const num = String(parseInt(m[2], 10) + 1).padStart(m[2].length, '0');
+  return m[1] + num + m[3];
+}
+
+/* ---------- Ansicht ---------- */
+function aspect() { const r = svg.getBoundingClientRect(); return r.width ? r.height / r.width : 0.6; }
+function applyView() { const h = view.w * aspect(); svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${h}`); updateHint(); placeQuick(); }
+function fit() {
+  const f = curFloor(); if (!f) return;
+  const a = aspect(), m = 3;
+  const w = Math.max(f.w + 2 * m, (f.h + 2 * m) / a);
+  view = { w, x: f.w / 2 - w / 2, y: f.h / 2 - (w * a) / 2 };
+  applyView();
+}
+function zoomAt(px, py, k) {
+  const nw = Math.min(400, Math.max(4, view.w * k)); k = nw / view.w;
+  view.x = px - (px - view.x) * k; view.y = py - (py - view.y) * k; view.w = nw; applyView();
+}
+function focusRoom(r) {
+  const a = aspect(), w = Math.max(r.w * 4, (r.h * 4) / a, 22);
+  view = { w, x: r.x + r.w / 2 - w / 2, y: r.y + r.h / 2 - (w * a) / 2 }; applyView();
+}
+function toWorld(cx, cy) { const p = svg.createSVGPoint(); p.x = cx; p.y = cy; return p.matrixTransform(svg.getScreenCTM().inverse()); }
+function toStage(x, y) { const p = svg.createSVGPoint(); p.x = x; p.y = y; const s = p.matrixTransform(svg.getScreenCTM()); const r = stage.getBoundingClientRect(); return { x: s.x - r.left, y: s.y - r.top }; }
+
+/* ---------- Rendern ---------- */
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function bgHref(bg) { if (!bg) return ''; return bg.data || bg.url || ''; }
+
+function renderPlan() {
+  const lf = $('layer-floor'), lr = $('layer-rooms'), lu = $('layer-ui');
+  lf.replaceChildren(); lr.replaceChildren(); lu.replaceChildren();
+  const f = curFloor();
+  $('empty').hidden = !!f || state.floors.length > 0;
+  if (!f) return;
+  const wings = f.wings || [], wingTool = kindOf() === 'wing';
+  if (wings.length) {
+    // Grundriss = Vereinigung aller Gebäudeteile: erst dicke Kontur, dann Füllung darüber
+    el('rect', { x: 0, y: 0, width: f.w, height: f.h, class: 'canvasrim', 'pointer-events': 'none' }, lf);
+    const cp = el('clipPath', { id: 'wclip' }, lf);
+    wings.forEach(w => el('rect', { x: w.x, y: w.y, width: w.w, height: w.h }, cp));
+    wings.forEach(w => el('rect', { x: w.x, y: w.y, width: w.w, height: w.h, class: 'wing-edge' }, lf));
+    wings.forEach(w => el('rect', { x: w.x, y: w.y, width: w.w, height: w.h, class: 'wing-fill' }, lf));
+  } else {
+    el('rect', { x: 0, y: 0, width: f.w, height: f.h, class: 'floorbg' }, lf);
+  }
+  if (f.bg) {
+    const h = f.w / (f.bg.aspect || 1.4);
+    el('image', { href: bgHref(f.bg), x: 0, y: 0, width: f.w, height: h, opacity: f.bg.opacity ?? 0.55, preserveAspectRatio: 'none', 'pointer-events': 'none' }, lf);
+  }
+  const gridAttrs = { x: 0, y: 0, width: f.w, height: f.h, fill: 'url(#g5)', 'pointer-events': 'none' };
+  if (wings.length && !wingTool) gridAttrs['clip-path'] = 'url(#wclip)';
+  el('rect', gridAttrs, lf);
+  if (!wings.length) el('rect', { x: 0, y: 0, width: f.w, height: f.h, class: 'floorrim', 'pointer-events': 'none' }, lf);
+
+  const order = f.rooms.slice().sort((a, b) => (a.type === 'flur') - (b.type === 'flur')).reverse();
+  const roomLayer = wingTool ? el('g', { class: 'dim' }, lr) : lr;
+  for (const r of order) {
+    const g = el('g', { 'data-room': r.id, class: `room t-${r.type}${r.id === ui.sel && ui.selKind === 'room' ? ' sel' : ''}${r.name ? '' : ' noname'}` }, roomLayer);
+    el('rect', { x: r.x, y: r.y, width: r.w, height: r.h, class: 'rbody' }, g);
+    const label = r.name || typeLabel(r.type);
+    const fs = Math.max(0.35, Math.min(1.5, r.w / (label.length * 0.62 + 0.6), r.h / 2.4));
+    const showSub = r.name && r.h >= fs * 3.2 && r.w >= 3;
+    const cy = r.y + r.h / 2 - (showSub ? fs * 0.45 : 0);
+    const t = el('text', { x: r.x + r.w / 2, y: cy, class: 'rname', 'font-size': fs }, g); t.textContent = label;
+    if (showSub) { const s = el('text', { x: r.x + r.w / 2, y: cy + fs * 1.05, class: 'rsub', 'font-size': fs * 0.58 }, g); s.textContent = typeLabel(r.type); }
+  }
+  if (wingTool) {
+    wings.forEach(w => {
+      el('rect', { 'data-room': w.id, x: w.x, y: w.y, width: w.w, height: w.h, class: 'wing-hit' + (w.id === ui.sel && ui.selKind === 'wing' ? ' sel' : '') }, lr);
+      if (w.name) { const t = el('text', { x: w.x + 0.5, y: w.y + 1.3, class: 'wing-lbl', 'font-size': 1 }, lr); t.textContent = w.name; }
+    });
+  }
+  const sel = curRoom();
+  if (sel && ui.mode === 'edit' && ui.selKind === kindOf()) {
+    const hs = Math.max(0.35, view.w / 70);
+    [['nw', sel.x, sel.y], ['ne', sel.x + sel.w, sel.y], ['sw', sel.x, sel.y + sel.h], ['se', sel.x + sel.w, sel.y + sel.h]].forEach(([c, x, y]) =>
+      el('rect', { 'data-handle': c, x: x - hs / 2, y: y - hs / 2, width: hs, height: hs, class: 'handle', style: `cursor:${c}-resize` }, lu));
+  }
+  if (ui.hit) { const r = f.rooms.find(x => x.id === ui.hit); if (r) el('rect', { x: r.x - 0.3, y: r.y - 0.3, width: r.w + 0.6, height: r.h + 0.6, rx: 0.4, class: 'ring', 'pointer-events': 'none' }, lu); }
+}
+
+function renderFloors() {
+  const nav = $('floors'); nav.replaceChildren();
+  state.floors.forEach(f => {
+    const b = document.createElement('button');
+    b.textContent = f.name || 'Stockwerk'; b.setAttribute('aria-current', f.id === ui.floorId);
+    b.onclick = () => { ui.floorId = f.id; ui.sel = null; ui.hit = null; hideQuick(); render(); fit(); };
+    nav.appendChild(b);
+  });
+  const add = document.createElement('button'); add.className = 'add'; add.textContent = '+ Stockwerk';
+  add.onclick = addFloor; nav.appendChild(add);
+}
+
+function renderChips() {
+  const c = $('typechips'); c.replaceChildren();
+  TYPES.forEach((t, i) => {
+    const b = document.createElement('button'); b.className = 'chip'; b.setAttribute('aria-pressed', ui.type === t.k);
+    b.innerHTML = `<span class="sw t-${t.k}"></span><span></span><span class="k">${i + 1}</span>`;
+    b.children[1].textContent = t.label;
+    b.onclick = () => { ui.type = t.k; const r = curRoom(); if (r && ui.selKind === 'room') { r.type = t.k; save(ui.floorId); } render(); };
+    c.appendChild(b);
+  });
+}
+
+function field(label, input) { const d = document.createElement('div'); d.className = 'field'; const l = document.createElement('label'); l.textContent = label; const id = 'f-' + label.replace(/\W/g, ''); input.id = id; l.htmlFor = id; d.append(l, input); return d; }
+function btn(text, cls, fn) { const b = document.createElement('button'); b.className = 'btn ' + (cls || ''); b.textContent = text; b.onclick = fn; return b; }
+function h(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function confirmBtn(key, text, fn) {
+  const armed = ui.confirm === key;
+  return btn(armed ? 'Wirklich löschen?' : text, 'danger' + (armed ? ' armed' : ''), () => { if (armed) { ui.confirm = null; fn(); } else { ui.confirm = key; renderPanel(); setTimeout(() => { if (ui.confirm === key) { ui.confirm = null; renderPanel(); } }, 4000); } });
+}
+
+function renderPanel() {
+  panel.replaceChildren();
+  const f = curFloor();
+  if (!f) {
+    panel.append(h('div', 'eyebrow', 'Noch leer'), h('p', 'muted', 'Sobald ein Stockwerk existiert, siehst du hier Details zu Räumen und zum Stockwerk.'),
+      btn('Datei importieren', '', () => $('importfile').click()));
+    return;
+  }
+  const r = curRoom();
+  if (r && ui.selKind === 'wing') {
+    const head = h('div'); head.append(h('div', 'eyebrow', 'Gebäudeteil · ' + f.name), h('h3', null, r.name || 'Gebäudeteil'));
+    const name = h('input'); name.value = r.name || ''; name.placeholder = 'z. B. Altbau, Trakt B, Mensa';
+    name.oninput = () => { r.name = name.value.trim(); head.lastChild.textContent = r.name || 'Gebäudeteil'; renderPlan(); save(f.id); };
+    const acts = h('div', 'row');
+    acts.append(btn('Kopie rechts', '', () => duplicate('x')), btn('Kopie darunter', '', () => duplicate('y')), confirmBtn('wing-' + r.id, 'Löschen', deleteRoom));
+    panel.append(head, field('Bezeichnung (optional)', name), h('div', 'measure', `${fmt(r.w)} × ${fmt(r.h)} m · ${fmt(r.w * r.h)} m²`), acts,
+      h('p', 'small muted', 'Alle Gebäudeteile zusammen ergeben den Grundriss. Überlappende Teile verschmelzen zu einer Außenwand, so entstehen L-, U- oder T-Formen.'),
+      btn('← Stockwerk-Übersicht', '', () => { select(null); render(); }));
+    return;
+  }
+  if (r) {
+    const head = h('div'); head.append(h('div', 'eyebrow', f.name), h('h3', null, r.name || 'Unbenannter Raum'));
+    const name = h('input'); name.value = r.name || ''; name.placeholder = 'z. B. A104 oder Physik 2';
+    name.oninput = () => { r.name = name.value.trim(); ui.lastName = r.name; head.lastChild.textContent = r.name || 'Unbenannter Raum'; renderPlan(); save(f.id); };
+    const type = h('select'); TYPES.forEach(t => { const o = h('option', null, t.label); o.value = t.k; type.appendChild(o); }); type.value = r.type;
+    type.onchange = () => { r.type = type.value; ui.type = r.type; save(f.id); render(); };
+    const note = h('textarea'); note.value = r.note || ''; note.placeholder = 'Ausstattung, Schlüssel, Weg dorthin …';
+    note.oninput = () => { r.note = note.value; save(f.id); };
+    const meas = h('div', 'measure', `${fmt(r.w)} × ${fmt(r.h)} m · ${fmt(r.w * r.h)} m²`);
+    const acts = h('div', 'row');
+    acts.append(btn('Kopie rechts', '', () => duplicate('x')), btn('Kopie darunter', '', () => duplicate('y')), confirmBtn('room-' + r.id, 'Löschen', deleteRoom));
+    const back = btn('← Stockwerk-Übersicht', '', () => { ui.sel = null; hideQuick(); render(); });
+    panel.append(head, field('Name / Raumnummer', name), field('Raumtyp', type), field('Notiz', note), meas, acts, back);
+    return;
+  }
+  // Stockwerk
+  const head = h('div'); head.append(h('div', 'eyebrow', 'Stockwerk'), h('h3', null, f.name));
+  const name = h('input'); name.value = f.name; name.oninput = () => { f.name = name.value; head.lastChild.textContent = f.name; renderFloors(); save(f.id); };
+  const sz = h('div', 'row');
+  const wi = h('input'); wi.type = 'number'; wi.min = 10; wi.max = 300; wi.value = f.w;
+  const hi = h('input'); hi.type = 'number'; hi.min = 10; hi.max = 300; hi.value = f.h;
+  wi.onchange = () => { f.w = Math.min(300, Math.max(10, +wi.value || f.w)); save(f.id); renderPlan(); fit(); };
+  hi.onchange = () => { f.h = Math.min(300, Math.max(10, +hi.value || f.h)); save(f.id); renderPlan(); fit(); };
+  sz.append(field('Zeichenfläche Breite (m)', wi), field('Tiefe (m)', hi));
+
+  const bgBox = h('div', 'field'); bgBox.append(h('label', null, 'Vorlage: Foto vom Flucht- oder Lageplan'));
+  const file = h('input'); file.type = 'file'; file.accept = 'image/*'; file.hidden = true; file.id = 'bgfile';
+  file.onchange = () => file.files[0] && setBackground(file.files[0]);
+  const brow = h('div', 'row');
+  brow.append(btn(f.bg ? 'Foto ersetzen' : 'Foto hochladen', '', () => file.click()));
+  if (f.bg) brow.append(btn('Entfernen', 'danger', () => { f.bg = null; save(f.id); render(); }));
+  bgBox.append(file, brow);
+  if (f.bg) {
+    const op = h('input'); op.type = 'range'; op.min = 0.1; op.max = 1; op.step = 0.05; op.value = f.bg.opacity ?? 0.55;
+    op.oninput = () => { f.bg.opacity = +op.value; renderPlan(); }; op.onchange = () => save(f.id);
+    bgBox.append(field('Deckkraft der Vorlage', op));
+  }
+  bgBox.append(h('div', 'small muted', 'Das Foto wird auf die Stockwerksbreite gelegt. Zeichne die Räume dann einfach darüber nach.'));
+
+  const list = h('div', 'roomlist');
+  const rooms = f.rooms.slice().sort((a, b) => (a.name || '~').localeCompare(b.name || '~', 'de', { numeric: true }));
+  rooms.forEach(x => {
+    const b = h('button'); b.innerHTML = `<span class="sw t-${x.type}"></span><span class="n"></span><span class="t"></span>`;
+    b.children[1].textContent = x.name || 'Unbenannt'; b.children[2].textContent = typeLabel(x.type);
+    b.onclick = () => { if (ui.tool === 'wing') ui.tool = 'room'; select(x.id, 'room'); render(); focusRoom(x); };
+    list.appendChild(b);
+  });
+  const moves = h('div', 'row');
+  const idx = state.floors.indexOf(f);
+  if (idx > 0) moves.append(btn('← nach links', '', () => moveFloor(-1)));
+  if (idx < state.floors.length - 1) moves.append(btn('nach rechts →', '', () => moveFloor(1)));
+  moves.append(confirmBtn('floor-' + f.id, 'Stockwerk löschen', deleteFloor));
+
+  const gr = h('div', 'field'); gr.append(h('label', null, 'Grundriss des Gebäudes'));
+  const wn = (f.wings || []).length;
+  gr.append(h('div', 'small muted', wn ? `${wn} Gebäudeteil${wn > 1 ? 'e' : ''} bilden den Umriss.` : 'Noch rechteckig über die ganze Zeichenfläche. Zeichne den echten Umriss aus Rechtecken nach (L-, U-, T-Form).'));
+  const grow = h('div', 'row');
+  grow.append(btn(wn ? 'Grundriss bearbeiten' : 'Grundriss zeichnen', 'primary', () => { ui.mode = 'edit'; ui.tool = 'wing'; select(null); render(); }));
+  const donors = state.floors.filter(x => x !== f && (x.wings || []).length);
+  donors.slice(0, 3).forEach(d => grow.append(btn('Von ' + d.name + ' übernehmen', '', () => {
+    f.wings = d.wings.map(w => Object.assign({}, w, { id: uid() })); f.w = Math.max(f.w, d.w); f.h = Math.max(f.h, d.h); save(f.id); render(); fit();
+  })));
+  if (wn) grow.append(confirmBtn('wings-' + f.id, 'Grundriss entfernen', () => { f.wings = []; save(f.id); render(); }));
+  gr.append(grow);
+
+  const data = h('div', 'field'); data.append(h('label', null, 'Daten sichern und übertragen'));
+  const drow = h('div', 'row'); drow.append(btn('Exportieren', '', exportData), btn('Importieren', '', () => $('importfile').click()));
+  data.append(drow, h('div', 'small muted', 'Mac und iPad speichern getrennt. Zum Übertragen hier exportieren (zum Beispiel in iCloud Drive) und auf dem anderen Gerät importieren.'));
+
+  panel.append(head, field('Bezeichnung', name), gr, btn('Stockwerk als PNG speichern', '', exportPng), sz, bgBox,
+    h('div', 'eyebrow', `Räume (${f.rooms.length})`),
+    f.rooms.length ? list : h('p', 'small muted', 'Noch keine Räume. Wechsle oben auf „Bearbeiten“ und zieh im Plan ein Rechteck auf.'),
+    data, moves);
+}
+
+function updateHint() {
+  const hint = $('hint'); const f = curFloor();
+  if (!f) { hint.hidden = true; return; }
+  hint.hidden = false;
+  const r = svg.getBoundingClientRect(); const mPerPx = r.width ? view.w / r.width : 0;
+  const sc = `<span class="scale">1 Kästchen = 1 m · 100 px ≈ ${fmt(mPerPx * 100)} m</span>`;
+  hint.innerHTML = kindOf() === 'wing'
+    ? `<b>Ziehen</b> = Gebäudeteil hinzufügen · überlappende Teile verschmelzen · <b>Antippen</b> = auswählen, dann verschieben oder an den Ecken ziehen<br>${sc}`
+    : ui.mode === 'edit'
+    ? `<b>Ziehen</b> = neuer Raum · Raum ziehen = verschieben · <b>1–8</b> Typ · <b>⌘D</b> Kopie · <b>Entf</b> löschen<br>${sc}`
+    : `<b>Ziehen</b> = Plan verschieben · <b>Mausrad</b> oder zwei Finger = Zoom · Raum antippen für Details<br>${sc}`;
+}
+
+function render() {
+  stage.classList.toggle('edit', ui.mode === 'edit'); stage.classList.toggle('view', ui.mode === 'view');
+  $('m-view').setAttribute('aria-pressed', ui.mode === 'view'); $('m-edit').setAttribute('aria-pressed', ui.mode === 'edit');
+  $('tools').hidden = ui.mode !== 'edit' || !curFloor();
+  $('typechips').hidden = ui.tool === 'wing';
+  $('tool-room').setAttribute('aria-pressed', ui.tool === 'room'); $('tool-wing').setAttribute('aria-pressed', ui.tool === 'wing');
+  renderFloors(); renderChips(); renderPlan(); renderPanel(); updateHint();
+}
+
+/* ---------- Aktionen ---------- */
+function addFloor() {
+  const n = state.floors.length;
+  const names = ['Erdgeschoss', '1. OG', '2. OG', '3. OG', '4. OG'];
+  const prev = curFloor();
+  const f = { id: uid(), name: names[n] || `${n}. OG`, order: n ? Math.max(...state.floors.map(x => x.order || 0)) + 1 : 0,
+    w: prev ? prev.w : 80, h: prev ? prev.h : 50, bg: null, rooms: [],
+    wings: prev && prev.wings ? prev.wings.map(w => Object.assign({}, w, { id: uid() })) : [] };
+  state.floors.push(f); ui.floorId = f.id; select(null); save(f.id); render(); fit();
+}
+function deleteFloor() { const f = curFloor(); if (!f) return; state.floors = state.floors.filter(x => x !== f); ui.floorId = state.floors[0] ? state.floors[0].id : null; ui.sel = null; save(f.id); render(); fit(); }
+function moveFloor(d) {
+  const i = state.floors.indexOf(curFloor()), j = i + d; if (j < 0 || j >= state.floors.length) return;
+  [state.floors[i], state.floors[j]] = [state.floors[j], state.floors[i]];
+  state.floors.forEach((f, k) => { f.order = k; }); save(ui.floorId); render();
+}
+function addRoom(x, y, w, h) {
+  const f = curFloor(); if (!f) return;
+  const r = { id: uid(), name: '', type: ui.type, x, y, w, h, note: '' };
+  f.rooms.push(r); select(r.id, 'room'); save(f.id); render(); showQuick(r, nextName(ui.lastName));
+}
+function addWing(x, y, w, h) {
+  const f = curFloor(); if (!f) return;
+  const g = { id: uid(), name: '', x, y, w, h };
+  if (!f.wings) f.wings = [];
+  f.wings.push(g); select(null);
+  f.w = Math.max(f.w, Math.ceil(x + w)); f.h = Math.max(f.h, Math.ceil(y + h));
+  ui.tool = 'room';
+  save(f.id); render();
+  toast('Gebäudeteil angelegt. Jetzt kannst du Räume hineinzeichnen. Für weitere Gebäudeteile wieder auf „Grundriss“ tippen.');
+}
+function duplicate(axis) {
+  const f = curFloor(), r = curRoom(); if (!r) return;
+  const isWing = ui.selKind === 'wing';
+  const c = Object.assign({}, r, { id: uid(), name: isWing ? r.name : (nextName(r.name) || r.name) });
+  if (!isWing) c.note = '';
+  if (axis === 'x') c.x = r.x + r.w; else c.y = r.y + r.h;
+  listOf(f, ui.selKind).push(c); select(c.id, ui.selKind); if (!isWing && c.name) ui.lastName = c.name; save(f.id); render();
+}
+function deleteRoom() {
+  const f = curFloor(); if (!f || !ui.sel) return;
+  if (ui.selKind === 'wing') f.wings = f.wings.filter(r => r.id !== ui.sel); else f.rooms = f.rooms.filter(r => r.id !== ui.sel);
+  select(null); hideQuick(); save(f.id); render();
+}
+
+async function setBackground(fileObj) {
+  const f = curFloor(); if (!f) return;
+  setStatus('Lädt Foto …');
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(fileObj); });
+    const aspect = img.naturalWidth / img.naturalHeight;
+    f.bg = { data: shrink(img, 1600, 0.7), aspect, opacity: 0.55 };
+    f.h = Math.max(10, Math.round(f.w / aspect));
+    save(f.id); render(); fit();
+  } catch (e) { console.error(e); setStatus('Foto ging nicht'); }
+}
+function shrink(img, max, q) {
+  const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', q);
+}
+
+/* ---------- PNG-Export ---------- */
+const EXPORT = { page: '#ffffff', paper: '#fbfcfa', ink: '#1d2a24', muted: '#5d6b64', grid: '#e4e9e5', gridMajor: '#cdd5cf', outside: '#f1f3f1',
+  klasse: '#d9e6f2', fach: '#e4dcf0', verw: '#f3e2cf', lehrer: '#f6d8d2', wc: '#d8ece9', treppe: '#d5d9d6', flur: '#eef0ec', sonst: '#ece8d6' };
+let lastPng = null;
+async function exportPng() {
+  const f = curFloor(); if (!f) return;
+  try { await document.fonts.ready; } catch (e) {}
+  const C = EXPORT, wings = f.wings || [];
+  const shapes = wings.length ? wings : [{ x: 0, y: 0, w: f.w, h: f.h }];
+  const all = shapes.concat(f.rooms);
+  let bx = Math.min(...all.map(r => r.x)), by = Math.min(...all.map(r => r.y));
+  let ex = Math.max(...all.map(r => r.x + r.w)), ey = Math.max(...all.map(r => r.y + r.h));
+  bx -= 1; by -= 1; ex += 1; ey += 1;
+  const bw = ex - bx, bh = ey - by;
+  const ppm = Math.max(12, Math.min(40, 3200 / bw));
+  const pad = 48, top = 110;
+  const used = TYPES.filter(t => f.rooms.some(r => r.type === t.k));
+  const W = Math.round(bw * ppm + pad * 2), H = Math.round(top + bh * ppm + 110);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  const X = x => pad + (x - bx) * ppm, Y = y => top + (y - by) * ppm;
+  c.fillStyle = C.page; c.fillRect(0, 0, W, H);
+  c.fillStyle = C.ink; c.font = '700 34px "Familjen Grotesk", Arial, sans-serif'; c.textBaseline = 'alphabetic';
+  c.fillText(f.name || 'Stockwerk', pad, 58);
+  c.fillStyle = C.muted; c.font = '400 15px "IBM Plex Mono", monospace';
+  c.fillText(`Raumplan · ${f.rooms.length} Räume · Stand ${new Date().toLocaleDateString('de-DE')} · 1 Kästchen = 1 m`, pad, 84);
+  c.fillStyle = C.ink; shapes.forEach(s => c.fillRect(X(s.x) - 3, Y(s.y) - 3, s.w * ppm + 6, s.h * ppm + 6));
+  c.fillStyle = C.paper; shapes.forEach(s => c.fillRect(X(s.x), Y(s.y), s.w * ppm, s.h * ppm));
+  c.save(); c.beginPath(); shapes.forEach(s => c.rect(X(s.x), Y(s.y), s.w * ppm, s.h * ppm)); c.clip();
+  for (let gx = Math.floor(bx); gx <= ex; gx++) { c.strokeStyle = gx % 5 ? C.grid : C.gridMajor; c.lineWidth = 1; c.beginPath(); c.moveTo(X(gx) + .5, Y(by)); c.lineTo(X(gx) + .5, Y(ey)); c.stroke(); }
+  for (let gy = Math.floor(by); gy <= ey; gy++) { c.strokeStyle = gy % 5 ? C.grid : C.gridMajor; c.lineWidth = 1; c.beginPath(); c.moveTo(X(bx), Y(gy) + .5); c.lineTo(X(ex), Y(gy) + .5); c.stroke(); }
+  c.restore();
+  const order = f.rooms.slice().sort((a, b) => (a.type === 'flur') - (b.type === 'flur')).reverse();
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (const r of order) {
+    c.fillStyle = C[r.type] || C.sonst; c.fillRect(X(r.x), Y(r.y), r.w * ppm, r.h * ppm);
+    c.strokeStyle = C.ink; c.lineWidth = 1.5; c.strokeRect(X(r.x), Y(r.y), r.w * ppm, r.h * ppm);
+    const label = r.name || typeLabel(r.type);
+    const fs = Math.max(0.35, Math.min(1.5, r.w / (label.length * 0.62 + 0.6), r.h / 2.4));
+    const showSub = r.name && r.h >= fs * 3.2 && r.w >= 3;
+    const cx = X(r.x + r.w / 2), cy = Y(r.y + r.h / 2 - (showSub ? fs * 0.45 : 0));
+    c.fillStyle = r.name ? C.ink : C.muted; c.font = `700 ${fs * ppm}px "Familjen Grotesk", Arial, sans-serif`; c.fillText(label, cx, cy);
+    if (showSub) { c.fillStyle = C.muted; c.font = `400 ${fs * 0.58 * ppm}px "IBM Plex Sans", Arial, sans-serif`; c.fillText(typeLabel(r.type), cx, cy + fs * 1.05 * ppm); }
+  }
+  c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = '500 15px "IBM Plex Sans", Arial, sans-serif';
+  let lx = pad; const ly = H - 56;
+  used.forEach(t => {
+    c.fillStyle = C[t.k]; c.fillRect(lx, ly - 8, 16, 16); c.strokeStyle = C.ink; c.lineWidth = 1; c.strokeRect(lx + .5, ly - 7.5, 15, 15);
+    c.fillStyle = C.ink; c.fillText(t.label, lx + 24, ly); lx += 24 + c.measureText(t.label).width + 22;
+  });
+  const sx = W - pad - 5 * ppm, sy = H - 30;
+  c.fillStyle = C.ink; c.fillRect(sx, sy, 5 * ppm, 4);
+  c.textAlign = 'right'; c.font = '400 13px "IBM Plex Mono", monospace'; c.fillText('5 m', W - pad, sy - 12);
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+  const filename = `Raumplan-${(f.name || 'Stockwerk').replace(/[^\wäöüÄÖÜß.-]+/g, '-')}.png`;
+  lastPng = { blob, filename };
+  const img = $('ov-img'); if (img.src) URL.revokeObjectURL(img.src);
+  img.src = URL.createObjectURL(blob); $('ov-title').textContent = filename; $('overlay').hidden = false;
+}
+$('ov-save').onclick = () => { if (lastPng) shareOrDownload(lastPng.filename, lastPng.blob); };
+
+/* ---------- Schnell-Benennung ---------- */
+let quickRoom = null;
+function showQuick(r, suggestion) {
+  quickRoom = r.id; const q = $('quick'), i = $('quick-in');
+  q.hidden = false; i.value = suggestion || ''; placeQuick(); i.focus(); i.select();
+}
+function placeQuick() {
+  const q = $('quick'); if (q.hidden || !quickRoom) return;
+  const f = curFloor(); const r = f && f.rooms.find(x => x.id === quickRoom); if (!r) { hideQuick(); return; }
+  const p = toStage(r.x + r.w / 2, r.y + r.h / 2), sr = stage.getBoundingClientRect();
+  const w = q.offsetWidth || 210, hh = q.offsetHeight || 40;
+  q.style.left = Math.max(8, Math.min(sr.width - w - 8, p.x - w / 2)) + 'px';
+  q.style.top = Math.max(8, Math.min(sr.height - hh - 8, p.y - hh / 2)) + 'px';
+}
+function commitQuick() {
+  const f = curFloor(); const r = f && f.rooms.find(x => x.id === quickRoom);
+  if (r) { r.name = $('quick-in').value.trim(); if (r.name) ui.lastName = r.name; save(f.id); }
+  hideQuick(); render();
+}
+function hideQuick() { if (document.activeElement === $('quick-in')) $('quick-in').blur(); $('quick').hidden = true; quickRoom = null; }
+$('quick-in').addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !$('quick-in').value) { e.preventDefault(); e.stopPropagation(); hideQuick(); undo(); return; } if (e.key === 'Enter') { e.preventDefault(); commitQuick(); } if (e.key === 'Escape') { e.preventDefault(); commitQuick(); } e.stopPropagation(); });
+$('quick-ok').onclick = commitQuick;
+
+/* ---------- Zeiger ---------- */
+const pts = new Map(); let drag = null;
+svg.addEventListener('contextmenu', e => e.preventDefault());
+svg.addEventListener('pointerdown', e => {
+  if (!curFloor()) return;
+  if (!$('quick').hidden) commitQuick();
+  svg.setPointerCapture(e.pointerId);
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pts.size === 2) { $('layer-ui').querySelector('.draft')?.remove(); const [a, b] = [...pts.values()]; drag = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), m: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }; return; }
+  if (pts.size > 2) return;
+  const p = toWorld(e.clientX, e.clientY);
+  const handle = e.target.closest && e.target.closest('[data-handle]');
+  const roomEl = e.target.closest && e.target.closest('[data-room]');
+  const f = curFloor();
+  if (e.button === 1 || e.button === 2 || ui.mode === 'view') {
+    drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, moved: false, room: roomEl ? roomEl.dataset.room : null };
+    if (ui.mode === 'view') svg.style.cursor = 'grabbing';
+    return;
+  }
+  if (handle) { const r = curRoom(); drag = { kind: 'resize', c: handle.dataset.handle, o: Object.assign({}, r) }; return; }
+  if (roomEl) {
+    const k = kindOf();
+    const r = listOf(f, k).find(x => x.id === roomEl.dataset.room);
+    if (r && k === 'wing' && !(ui.sel === r.id && ui.selKind === 'wing')) {
+      // Auf nicht ausgewähltem Gebäudeteil: neues Teil zeichnen (für L-/U-Formen); kurzer Klick wählt es aus
+      select(null);
+      drag = { kind: 'draw', p0: { x: snap(p.x), y: snap(p.y) }, clickSel: r.id };
+      render(); return;
+    }
+    if (r) {
+      select(r.id, k); ui.hit = null;
+      drag = { kind: 'move', p0: p, o: { x: r.x, y: r.y }, moved: false };
+      render(); return;
+    }
+  }
+  select(null);
+  drag = { kind: 'draw', p0: { x: snap(p.x), y: snap(p.y) } };
+  render();
+});
+svg.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return;
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!drag) return;
+  if (drag.kind === 'pinch' && pts.size === 2) {
+    const [a, b] = [...pts.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const r = svg.getBoundingClientRect(); const k = view.w / r.width;
+    view.x -= (m.x - drag.m.x) * k; view.y -= (m.y - drag.m.y) * k;
+    const c = toWorld(m.x, m.y); zoomAt(c.x, c.y, drag.d / d);
+    drag.d = d; drag.m = m; return;
+  }
+  if (drag.kind === 'pan') {
+    const r = svg.getBoundingClientRect(); const k = view.w / r.width;
+    if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 4) drag.moved = true;
+    view.x = drag.vx - (e.clientX - drag.sx) * k; view.y = drag.vy - (e.clientY - drag.sy) * k; applyView(); return;
+  }
+  const p = toWorld(e.clientX, e.clientY);
+  if (drag.kind === 'draw') {
+    const x = snap(Math.min(drag.p0.x, p.x)), y = snap(Math.min(drag.p0.y, p.y));
+    const w = snap(Math.max(drag.p0.x, p.x)) - x, hgt = snap(Math.max(drag.p0.y, p.y)) - y;
+    drag.rect = { x, y, w, h: hgt };
+    const lu = $('layer-ui'); lu.querySelectorAll('.draft,.draftlbl').forEach(n => n.remove());
+    if (w > 0 && hgt > 0) {
+      el('rect', { x, y, width: w, height: hgt, class: 'draft' }, lu);
+      const t = el('text', { x: x + w / 2, y: y - 0.4, class: 'draftlbl', 'font-size': Math.max(0.5, view.w / 70) }, lu); t.textContent = `${fmt(w)} × ${fmt(hgt)} m`;
+    }
+    return;
+  }
+  const r = curRoom(); if (!r) return;
+  if (drag.kind === 'move') {
+    const dx = snap(p.x - drag.p0.x), dy = snap(p.y - drag.p0.y);
+    if (dx || dy) drag.moved = true;
+    r.x = drag.o.x + dx; r.y = drag.o.y + dy; renderPlan(); return;
+  }
+  if (drag.kind === 'resize') {
+    const o = drag.o, sx = snap(p.x), sy = snap(p.y);
+    let x1 = o.x, y1 = o.y, x2 = o.x + o.w, y2 = o.y + o.h;
+    if (drag.c.includes('w')) x1 = Math.min(sx, x2 - SNAP); else x2 = Math.max(sx, x1 + SNAP);
+    if (drag.c.includes('n')) y1 = Math.min(sy, y2 - SNAP); else y2 = Math.max(sy, y1 + SNAP);
+    Object.assign(r, { x: x1, y: y1, w: x2 - x1, h: y2 - y1 }); renderPlan();
+  }
+});
+function endPointer(e) {
+  if (!pts.has(e.pointerId)) return;
+  pts.delete(e.pointerId);
+  if (drag && drag.kind === 'pinch') { if (pts.size === 0) drag = null; return; }
+  if (!drag) return;
+  const d = drag; drag = null; svg.style.cursor = '';
+  if (d.kind === 'pan') { if (!d.moved) { select(d.room, 'room'); ui.hit = null; render(); } return; }
+  if (d.kind === 'draw') {
+    $('layer-ui').querySelectorAll('.draft,.draftlbl').forEach(n => n.remove());
+    if (d.rect && d.rect.w >= 1 && d.rect.h >= 1) { if (kindOf() === 'wing') addWing(d.rect.x, d.rect.y, d.rect.w, d.rect.h); else addRoom(d.rect.x, d.rect.y, d.rect.w, d.rect.h); }
+    else { if (d.clickSel) select(d.clickSel, 'wing'); render(); }
+    return;
+  }
+  if (d.kind === 'move' || d.kind === 'resize') { save(ui.floorId); renderPanel(); }
+}
+svg.addEventListener('pointerup', endPointer);
+svg.addEventListener('pointercancel', endPointer);
+svg.addEventListener('wheel', e => { e.preventDefault(); const p = toWorld(e.clientX, e.clientY); zoomAt(p.x, p.y, Math.exp(e.deltaY * 0.0015)); }, { passive: false });
+$('z-in').onclick = () => zoomAt(view.x + view.w / 2, view.y + view.w * aspect() / 2, 0.75);
+$('z-out').onclick = () => zoomAt(view.x + view.w / 2, view.y + view.w * aspect() / 2, 1.33);
+$('z-fit').onclick = fit;
+new ResizeObserver(() => applyView()).observe(svg);
+
+/* ---------- Modus & Tastatur ---------- */
+function toast(t) {
+  const el2 = $('toast'); el2.textContent = t; el2.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { el2.hidden = true; }, 6000);
+}
+function setMode(m) { ui.mode = m; if (m === 'edit') ui.tool = 'room'; hideQuick(); if (m === 'view' && ui.selKind === 'wing') select(null); render(); }
+function setTool(t) { ui.tool = t; hideQuick(); select(null); render(); }
+$('tool-room').onclick = () => setTool('room');
+$('tool-wing').onclick = () => setTool('wing');
+$('z-png').onclick = () => exportPng();
+$('ov-close').onclick = () => { $('overlay').hidden = true; };
+$('overlay').addEventListener('click', e => { if (e.target.id === 'overlay') $('overlay').hidden = true; });
+$('m-view').onclick = () => setMode('view');
+$('m-edit').onclick = () => setMode('edit');
+$('first-floor').onclick = () => { addFloor(); setMode('edit'); };
+$('first-import').onclick = () => $('importfile').click();
+document.addEventListener('keydown', e => {
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  if (e.key === '/' && !typing) { e.preventDefault(); $('q').focus(); return; }
+  if (typing) return;
+  const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
+  if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && k === 'y') { e.preventDefault(); redo(); return; }
+  const r = curRoom();
+  if (e.key === 'Escape') { ui.sel = null; ui.hit = null; render(); return; }
+  if (ui.mode !== 'edit') return;
+  if (/^[1-8]$/.test(e.key) && kindOf() === 'room') { ui.type = TYPES[+e.key - 1].k; if (r && ui.selKind === 'room') { r.type = ui.type; save(ui.floorId); } render(); return; }
+  if (!r || ui.selKind !== kindOf()) return;
+  if ((e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); deleteRoom(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(e.shiftKey ? 'y' : 'x'); return; }
+  if (e.key === 'Enter' && ui.selKind === 'room') { e.preventDefault(); showQuick(r, r.name); return; }
+  const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (mv) { e.preventDefault(); const s = e.shiftKey ? 5 : SNAP; r.x += mv[0] * s; r.y += mv[1] * s; save(ui.floorId); renderPlan(); }
+});
+
+/* ---------- Suche ---------- */
+const norm = s => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[\s.\-_/]/g, '');
+let hits = [], hitIdx = 0;
+function search() {
+  const q = norm($('q').value), box = $('results');
+  if (!q) { box.hidden = true; hits = []; return; }
+  hits = [];
+  state.floors.forEach(f => f.rooms.forEach(r => {
+    const n = norm(r.name); let s = -1;
+    if (n === q) s = 0; else if (n.startsWith(q)) s = 1; else if (n.includes(q)) s = 2;
+    else if (norm(typeLabel(r.type)).includes(q)) s = 3; else if (norm(r.note).includes(q)) s = 4;
+    if (s >= 0) hits.push({ f, r, s });
+  }));
+  hits.sort((a, b) => a.s - b.s || (a.r.name || '').localeCompare(b.r.name || '', 'de', { numeric: true }));
+  hits = hits.slice(0, 14); hitIdx = 0;
+  box.replaceChildren(); box.hidden = false;
+  if (!hits.length) { box.appendChild(h('div', 'empty', 'Kein Raum gefunden. Vielleicht unter anderem Namen eingetragen?')); return; }
+  hits.forEach((x, i) => {
+    const b = h('button'); b.setAttribute('role', 'option'); b.setAttribute('aria-selected', i === hitIdx);
+    b.innerHTML = `<span class="sw t-${x.r.type}"></span><span class="nm"></span><span class="fl"></span>`;
+    b.children[1].textContent = x.r.name || typeLabel(x.r.type);
+    b.children[2].textContent = `${x.f.name}${x.s >= 3 ? ' · ' + typeLabel(x.r.type) : ''}`;
+    b.onmousedown = ev => ev.preventDefault();
+    b.onclick = () => goTo(x);
+    box.appendChild(b);
+  });
+}
+function goTo(x) {
+  ui.floorId = x.f.id; ui.tool = 'room'; select(x.r.id, 'room'); ui.hit = x.r.id; hideQuick();
+  $('results').hidden = true; $('q').blur();
+  render(); focusRoom(x.r);
+  clearTimeout(goTo.t); goTo.t = setTimeout(() => { ui.hit = null; renderPlan(); }, 3600);
+}
+$('q').addEventListener('input', search);
+$('q').addEventListener('focus', search);
+$('q').addEventListener('blur', () => setTimeout(() => { $('results').hidden = true; }, 120));
+$('q').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!hits.length) return; hitIdx = (hitIdx + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length; [...$('results').children].forEach((c, i) => c.setAttribute('aria-selected', i === hitIdx)); }
+  if (e.key === 'Enter' && hits[hitIdx]) { e.preventDefault(); goTo(hits[hitIdx]); }
+  if (e.key === 'Escape') { $('q').value = ''; search(); $('q').blur(); }
+});
+
+/* ---------- Start ---------- */
+const cached = readLocal();
+if (cached && Array.isArray(cached.floors)) { state = cached; state.floors.forEach(f => { f.rooms = f.rooms || []; f.wings = f.wings || []; }); }
+ui.floorId = state.floors[0] ? state.floors[0].id : null;
+setStatus(state.floors.length ? 'Auf diesem Gerät gespeichert' : 'Speichert auf diesem Gerät');
+baseline = snapFloors();
+$('undo').onclick = undo; $('redo').onclick = redo;
+render(); updateUndoBtns(); requestAnimationFrame(fit);
+})();
+if ('serviceWorker' in navigator) { window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {})); }
+</script>
+</body>
+</html>
