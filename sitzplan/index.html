@@ -213,7 +213,7 @@ svg#board{width:100%;height:100%;display:block;touch-action:none;background:var(
 
 <header class="top">
   <div class="brand">Sitzplan<span>·</span>Generator</div>
-  <input id="docTitle" class="titlefield" value="Klasse 8b · Sitzplan" aria-label="Titel des Plans">
+  <input id="docTitle" class="titlefield" value="Neuer Sitzplan" aria-label="Name des Plans" placeholder="Name des Plans, z. B. 8b Deutsch">
   <div class="sep"></div>
   <button class="btn" id="btnUndo" title="Rückgängig (⌘Z)">↩</button>
   <button class="btn" id="btnRedo" title="Wiederherstellen (⌘⇧Z)">↪</button>
@@ -222,7 +222,7 @@ svg#board{width:100%;height:100%;display:block;touch-action:none;background:var(
   <button class="btn" id="btnGrid">Raster</button>
   <span class="savestate" id="saveState"></span>
   <div class="grow"></div>
-  <button class="btn" id="btnLib">Pläne</button>
+  <button class="btn" id="btnLib">Meine Pläne</button>
   <button class="btn" id="btnSave">Sichern</button>
   <button class="btn" id="btnPng">PNG</button>
   <button class="btn" id="btnSvg">SVG</button>
@@ -281,7 +281,7 @@ svg#board{width:100%;height:100%;display:block;touch-action:none;background:var(
       <div class="tools" id="wallTools"></div>
       <h3 class="sec">Ausrichten</h3>
       <p class="hint">
-        <span class="kbd">Umschalt</span> beim Ziehen = magnetisch einrasten.<br>
+        Tische rasten beim Ziehen automatisch an Kanten, Mitten und Nachbartischen ein. Mit gedrückter <span class="kbd">⌥</span> frei verschieben.<br>
         <span class="kbd">B</span> = Auswahl bündig an den Nachbartisch andocken.
       </p>
     </div>
@@ -378,7 +378,7 @@ const RAIL=[
 /* ---------------- Zustand ---------------- */
 function defaultState(){
   return {
-    title:'Klasse 8b · Sitzplan',
+    title:'Neuer Sitzplan',
     room:{pts:[{x:0,y:0},{x:900,y:0},{x:900,y:660},{x:0,y:660}],wall:20,fill:'#FFFFFF'},
     openings:[
       {id:uid(),type:'door',edge:3,t:0.82,len:95,label:'Tür',color:'#C79A5E',flip:false},
@@ -431,8 +431,8 @@ const board=$('#board'), gridLayer=$('#gridLayer'), floorLayer=$('#floorLayer'),
       titleLayer=$('#titleLayer'), overlay=$('#overlay'), defs=$('#defs');
 
 function snapshot(){ undoStack.push(JSON.stringify(state)); if(undoStack.length>80)undoStack.shift(); redoStack.length=0; markDirty(); }
-function undo(){ if(!undoStack.length)return; redoStack.push(JSON.stringify(state)); state=JSON.parse(undoStack.pop()); afterLoad(); }
-function redo(){ if(!redoStack.length)return; undoStack.push(JSON.stringify(state)); state=JSON.parse(redoStack.pop()); afterLoad(); }
+function undo(){ if(!undoStack.length)return; redoStack.push(JSON.stringify(state)); state=JSON.parse(undoStack.pop()); afterLoad(); markDirty(); }
+function redo(){ if(!redoStack.length)return; undoStack.push(JSON.stringify(state)); state=JSON.parse(redoStack.pop()); afterLoad(); markDirty(); }
 function afterLoad(){ sel=[];selOpening=null;selVertex=null;selSeat=null;picked=null; $('#docTitle').value=state.title||''; render(); renderProps(); renderPool(); }
 
 function toast(msg){
@@ -964,14 +964,18 @@ function snapDelta(movingIds,dx,dy){
   const wx=state.room.wall/2;
   const rb=(()=>{const xs=state.room.pts.map(p=>p.x),ys=state.room.pts.map(p=>p.y);
     return {x:Math.min(...xs)+wx,y:Math.min(...ys)+wx,w:Math.max(...xs)-Math.min(...xs)-2*wx,h:Math.max(...ys)-Math.min(...ys)-2*wx};})();
-  others.push(rb);
-  let bx=null,by=null,gx=null,gy=null;
+  rb.room=true; others.push(rb);
+  let bx=null,by=null,gx=null,gy=null,sx=Infinity,sy=Infinity;
   movers.forEach(m=>{
     const mx=[m.x,m.x+m.w/2,m.x+m.w], my=[m.y,m.y+m.h/2,m.y+m.h];
     others.forEach(o=>{
-      const ox=[o.x,o.x+o.w/2,o.x+o.w], oy=[o.y,o.y+o.h/2,o.y+o.h];
-      mx.forEach(a=>ox.forEach(b=>{const d=b-a; if(Math.abs(d)<thr&&(bx===null||Math.abs(d)<Math.abs(bx))){bx=d;gx={v:b,o};}}));
-      my.forEach(a=>oy.forEach(b=>{const d=b-a; if(Math.abs(d)<thr&&(by===null||Math.abs(d)<Math.abs(by))){by=d;gy={v:b,o};}}));
+      // nahe Nachbarn haben Vorrang vor weit entfernten Objekten
+      const gap=Math.max(0,o.x-(m.x+m.w),m.x-(o.x+o.w))+Math.max(0,o.y-(m.y+m.h),m.y-(o.y+o.h));
+      const w=gap*0.03;
+      // an der Raumwand nur die Kanten, nicht die Raummitte
+      const ox=o.room?[o.x,o.x+o.w]:[o.x,o.x+o.w/2,o.x+o.w], oy=o.room?[o.y,o.y+o.h]:[o.y,o.y+o.h/2,o.y+o.h];
+      mx.forEach(a=>ox.forEach(b=>{const d=b-a, sc=Math.abs(d)+w; if(Math.abs(d)<thr&&sc<sx){sx=sc;bx=d;gx={v:b,o};}}));
+      my.forEach(a=>oy.forEach(b=>{const d=b-a, sc=Math.abs(d)+w; if(Math.abs(d)<thr&&sc<sy){sy=sc;by=d;gy={v:b,o};}}));
     });
   });
   const gl=[];
@@ -1182,7 +1186,7 @@ function onMove(e){
     if(Math.abs(dx)+Math.abs(dy)>0.5) drag.moved=true;
     drag.orig.forEach(o=>{const it=state.items.find(i=>i.id===o.id); it.x=o.x+dx; it.y=o.y+dy;});
     guides=[];
-    if(e.shiftKey){
+    if(!e.altKey){ // automatisch einrasten wie in PowerPoint, mit ⌥ frei
       drag.orig.forEach(o=>{const it=state.items.find(i=>i.id===o.id); it.x=o.x; it.y=o.y;});
       const s=snapDelta(sel,dx,dy); guides=s.guides;
       drag.orig.forEach(o=>{const it=state.items.find(i=>i.id===o.id); it.x=o.x+s.dx; it.y=o.y+s.dy;});
@@ -1197,7 +1201,7 @@ function onMove(e){
     if(drag.k.includes('w')) l=Math.min(lp.x,rr-14);
     if(drag.k.includes('s')) b=Math.max(lp.y,t2+10);
     if(drag.k.includes('n')) t2=Math.min(lp.y,b-10);
-    if(e.shiftKey){ l=Math.round(l/gridSize)*gridSize;t2=Math.round(t2/gridSize)*gridSize;
+    if(!e.altKey){ l=Math.round(l/gridSize)*gridSize;t2=Math.round(t2/gridSize)*gridSize;
       rr=Math.round(rr/gridSize)*gridSize;b=Math.round(b/gridSize)*gridSize; }
     const nc=V((l+rr)/2,(t2+b)/2), wc=add(c0,rotPt(sub(nc,c0),r));
     const it=drag.it; it.w=rr-l; it.h=b-t2; it.x=wc.x-it.w/2; it.y=wc.y-it.h/2;
@@ -1641,7 +1645,8 @@ function openHelp(){
   '<tr><td>Doppelt tippen</td><td>Namen festhalten, er bleibt beim Verteilen sitzen</td></tr>'+
   '<tr><td>Tisch ziehen</td><td>am Holz oder an einem freien Platz anfassen</td></tr>'+
   '<tr><td>Zwei Finger</td><td>zoomen und verschieben</td></tr>'+
-  '<tr><td><span class="kbd">Umschalt</span> + Ziehen</td><td>magnetisch an Kanten, Mitten und Raster einrasten</td></tr>'+
+  '<tr><td>Ziehen</td><td>rastet automatisch an Kanten, Mitten, Nachbartischen und Raster ein</td></tr>'+
+  '<tr><td><span class="kbd">⌥</span> + Ziehen</td><td>frei verschieben, ohne Einrasten</td></tr>'+
   '<tr><td><span class="kbd">B</span></td><td>Auswahl bündig an den nächsten Tisch andocken</td></tr>'+
   '<tr><td><span class="kbd">T</span></td><td>neuen Einzeltisch einfügen</td></tr>'+
   '<tr><td><span class="kbd">R</span></td><td>Auswahl um 90° drehen</td></tr>'+
@@ -1708,7 +1713,7 @@ function exportPNG(){
 
 /* ---------------- Verdrahtung ---------------- */
 $('#docTitle').addEventListener('focus',()=>snapshot());
-$('#docTitle').addEventListener('input',e=>{state.title=e.target.value;render();});
+$('#docTitle').addEventListener('input',e=>{state.title=e.target.value;markDirty();render();});
 $('#btnUndo').onclick=undo;
 $('#btnRedo').onclick=redo;
 $('#btnRoom').onclick=()=>{roomEdit=!roomEdit;sel=[];pendingWall=null;setToolButtons();render();renderProps();};
@@ -1748,7 +1753,7 @@ const LS=(function(){
   };
 })();
 const PLANS_KEY='sitzplan.plans.v1', AUTO_KEY='sitzplan.autosave.v1', GUARD_KEY='sitzplan.guard.v1', LAST_KEY='sitzplan.last.v1';
-let currentPlanId=null, dirty=false, guardClose=LS.get(GUARD_KEY,false)===true;
+let currentPlanId=null, dirty=false;
 if(navigator.storage&&navigator.storage.persist){ try{ navigator.storage.persist(); }catch(e){} }
 
 const plans=()=>LS.get(PLANS_KEY,[]);
@@ -1761,38 +1766,46 @@ function updateSaveState(){
   if(!LS.ok){ n.textContent='Gerätespeicher nicht verfügbar, bitte als Datei exportieren'; n.classList.remove('dirty'); return; }
   const p=plans().find(x=>x.id===currentPlanId);
   n.classList.toggle('dirty',dirty);
-  n.textContent = p ? (dirty ? '• ungesichert in „'+p.name+'“' : 'gesichert '+fmtDate(p.updated))
-                    : (dirty ? '• noch nicht gesichert' : '');
+  n.textContent = dirty ? '• wird gesichert …' : (p ? '✓ gesichert '+fmtTime(p.updated) : '');
 }
+function fmtTime(ms){ try{ const d=new Date(ms), t=new Date(); return d.toDateString()===t.toDateString()? d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}) : fmtDate(ms); }catch(e){ return ''; } }
 function storageFull(){ alert('Der Speicher ist voll. Lösche ältere Pläne oder exportiere sie als Datei.'); }
+/* Jeder Plan wird automatisch unter seinem Namen (Feld oben links) gesichert */
+let lastSaved=null;
+function autoSave(){
+  if(!LS.ok) return false;
+  if(!currentPlanId&&!dirty) return false;           // unberührter neuer Plan
+  const j=JSON.stringify(state);
+  if(currentPlanId&&j===lastSaved){ if(dirty){dirty=false;updateSaveState();} return true; }
+  const list=plans(); let p=list.find(x=>x.id===currentPlanId);
+  if(!p){ p={id:uid()}; list.push(p); currentPlanId=p.id; LS.set(LAST_KEY,p.id); }
+  p.name=(state.title||'').trim()||'Unbenannter Plan'; p.data=JSON.parse(j); p.updated=Date.now();
+  if(!writePlans(list)){ storageFull(); return false; }
+  lastSaved=j; dirty=false; updateSaveState(); return true;
+}
 function savePlanAs(name){
   if(!LS.ok){ alert('Hier lässt sich nicht auf dem Gerät sichern. Nutze „Als Datei exportieren“.'); return; }
-  const list=plans();
-  const p={id:uid(),name:name.trim()||'Unbenannter Plan',updated:Date.now(),data:copyState()};
-  list.push(p);
-  if(!writePlans(list)){ storageFull(); return; }
-  currentPlanId=p.id; LS.set(LAST_KEY,p.id); dirty=false; updateSaveState();
+  state.title=name.trim()||'Unbenannter Plan'; $('#docTitle').value=state.title;
+  currentPlanId=null; dirty=true; autoSave(); render(); toast('Als „'+state.title+'“ gesichert.');
 }
-function savePlan(){
-  const list=plans(), p=list.find(x=>x.id===currentPlanId);
-  if(!p){ askName(state.title||'Sitzplan',savePlanAs); return; }
-  p.data=copyState(); p.updated=Date.now();
-  if(!writePlans(list)){ storageFull(); return; }
-  dirty=false; updateSaveState(); toast('Gesichert.');
-}
+function savePlan(){ dirty=true; if(autoSave()) toast('Gesichert. Änderungen werden ab jetzt automatisch gesichert.'); }
 function quickSave(){ savePlan(); }
 function loadPlan(id,silent){
+  autoSave();
   const p=plans().find(x=>x.id===id); if(!p) return;
-  if(!silent&&dirty && !confirm('Der aktuelle Plan hat ungesicherte Änderungen. Trotzdem „'+p.name+'“ öffnen?')) return;
   try{ state=normalize(JSON.parse(JSON.stringify(p.data))); }catch(e){ return; }
   currentPlanId=p.id; LS.set(LAST_KEY,p.id); undoStack.length=0; redoStack.length=0;
-  afterLoad(); fitView(); dirty=false; updateSaveState(); closeModal();
+  afterLoad(); fitView(); lastSaved=JSON.stringify(state); dirty=false; updateSaveState(); closeModal();
   setN(state.roster.length||sizeN);
 }
-function newPlan(){
-  if(dirty && !confirm('Der aktuelle Plan hat ungesicherte Änderungen. Trotzdem einen neuen Plan beginnen?')) return;
-  state=defaultState(); currentPlanId=null; undoStack.length=0; redoStack.length=0;
-  afterLoad(); fitView(); dirty=false; updateSaveState(); closeModal();
+function newPlan(copy){
+  autoSave();
+  const keep=copy?copyState():null;
+  state=keep?Object.assign(keep,{title:(keep.title||'Sitzplan')+' (Kopie)'}):defaultState();
+  currentPlanId=null; undoStack.length=0; redoStack.length=0;
+  afterLoad(); fitView(); closeModal();
+  dirty=!!copy; autoSave(); updateSaveState();
+  const t=$('#docTitle'); t.focus(); t.select();
 }
 function askName(preset,cb){
   const m=$('#modal'); m.innerHTML='';
@@ -1806,10 +1819,11 @@ function askName(preset,cb){
 }
 function openLibrary(){
   const m=$('#modal'); m.innerHTML='';
+  autoSave();
   const t=document.createElement('h2'); t.textContent='Meine Sitzpläne';
   const p=document.createElement('p');
   p.textContent=LS.ok
-    ? 'Gesichert in dieser App auf diesem Gerät. Mac und iPad haben jeweils einen eigenen Speicher. Zum Übertragen den Plan als Datei exportieren (zum Beispiel in iCloud Drive) und auf dem anderen Gerät importieren.'
+    ? 'Jeder Plan wird automatisch unter seinem Namen gesichert (Feld oben links). Mac und iPad haben jeweils einen eigenen Speicher. Zum Übertragen den Plan als Datei exportieren, zum Beispiel in iCloud Drive, und auf dem anderen Gerät importieren.'
     : 'Hier lässt sich nicht auf dem Gerät sichern (zum Beispiel im privaten Modus). Exportiere deine Pläne als Datei.';
   m.append(t,p);
   const list=plans().sort((a,b)=>b.updated-a.updated);
@@ -1824,47 +1838,35 @@ function openLibrary(){
       btn('Öffnen',()=>loadPlan(pl.id)),
       btn('Umbenennen',()=>{
         const nn=prompt('Neuer Name',pl.name); if(!nn) return;
-        const l=plans(); const q=l.find(x=>x.id===pl.id); if(q){ q.name=nn.trim(); writePlans(l); }
+        const l=plans(); const q=l.find(x=>x.id===pl.id); if(q){ q.name=nn.trim(); if(q.data) q.data.title=q.name; writePlans(l); }
+        if(pl.id===currentPlanId){ state.title=nn.trim(); $('#docTitle').value=state.title; render(); }
         openLibrary(); updateSaveState();
       }),
       btn('Löschen',()=>{
         if(!confirm('„'+pl.name+'“ endgültig löschen?')) return;
         writePlans(plans().filter(x=>x.id!==pl.id));
-        if(currentPlanId===pl.id){ currentPlanId=null; dirty=true; }
+        if(currentPlanId===pl.id){ currentPlanId=null; LS.del(LAST_KEY); }
         openLibrary(); updateSaveState();
       }));
     m.appendChild(row);
   });
   const foot=document.createElement('div'); foot.className='row wrap'; foot.style.marginTop='14px';
   foot.append(
-    btn('Neuer Plan',newPlan,'btn'),
-    btn('Aktuellen Plan sichern',()=>{ closeModal(); quickSave(); },'btn'),
-    btn('Sichern unter …',()=>askName(state.title||'Sitzplan',savePlanAs),'btn'),
+    btn('Neuer Plan',()=>newPlan(false),'btn primary'),
+    btn('Kopie dieses Plans',()=>newPlan(true),'btn'),
     btn('Als Datei exportieren',()=>shareOrDownload(fileBase()+'.json',new Blob([JSON.stringify(state,null,2)],{type:'application/json'})),'btn'),
     btn('Datei importieren',()=>$('#fileInput').click(),'btn'),
     btn('Schließen',closeModal,'btn')
   );
   m.appendChild(foot);
-  const lab=document.createElement('label'); lab.className='check';
-  const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=guardClose;
-  cb.addEventListener('change',()=>{ guardClose=cb.checked; LS.set(GUARD_KEY,guardClose); });
-  lab.append(cb,document.createTextNode('Beim Schließen nachfragen, wenn etwas ungesichert ist'));
-  m.appendChild(lab);
   $('#veil').classList.add('open');
 }
 
 /* ---------------- Absturzsicherung & Schließschutz ---------------- */
-function writeAuto(){
-  if(!LS.ok||!dirty) return;
-  LS.set(AUTO_KEY,{at:Date.now(),planId:currentPlanId,title:state.title,data:copyState()});
-}
-setInterval(writeAuto,4000);
-document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') writeAuto(); });
-window.addEventListener('pagehide',writeAuto);
-window.addEventListener('beforeunload',e=>{
-  writeAuto();
-  if(guardClose&&dirty){ e.preventDefault(); e.returnValue=''; return ''; }
-});
+setInterval(autoSave,2500);
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') autoSave(); });
+window.addEventListener('pagehide',autoSave);
+window.addEventListener('beforeunload',autoSave);
 function bootRestore(){
   const a=LS.get(AUTO_KEY,null);
   if(!a||!a.data||!a.data.items) return false;

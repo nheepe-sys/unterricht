@@ -1,5 +1,5 @@
 // Offline-Speicher für Sitzplan-Generator. Bei jeder Änderung an der App die Versionsnummer erhöhen.
-const CACHE = 'sitzplan-v1';
+const CACHE = 'sitzplan-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
